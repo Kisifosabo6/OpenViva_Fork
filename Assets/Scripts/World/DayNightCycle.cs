@@ -1,3 +1,4 @@
+using AdvancedProceduralSkybox;
 using IngameDebugConsole;
 using NaughtyAttributes;
 using System;
@@ -17,6 +18,12 @@ public enum CycleSpeed
     TwelveHours,
     OneDay,
     Paused
+}
+
+public enum SkyboxMode
+{
+    BlendedCubemaps,
+    ProceduralSkybox
 }
 
 /// <summary>
@@ -144,6 +151,18 @@ public class DayNightCycle : MonoBehaviour
     private float _glideTimer = 0f;
 
     [Header("Skybox & Cubemaps")]
+    [Tooltip("Select between static cubemap blending or the ported Advanced Procedural Skybox.")]
+    [SerializeField] private SkyboxMode skyboxMode = SkyboxMode.BlendedCubemaps;
+
+    [Tooltip("Procedural skybox material using AdvancedProceduralSkybox shader graph.")]
+    [SerializeField] private Material proceduralSkyboxMaterial;
+
+    [Tooltip("Optional transform used to rotate the procedural skybox starfield.")]
+    [SerializeField] private Transform starPivot;
+
+    [Tooltip("Hide the separate moon mesh and star particles when ProceduralSkybox is active (to avoid duplicates).")]
+    [SerializeField] private bool hideSceneMoonAndStarsInProceduralMode = true;
+
     [Tooltip("The material assigned to RenderSettings.skybox using Custom/Skybox shader for seamless blending.")]
     [SerializeField] private Material blendedSkyboxMaterial;
 
@@ -697,28 +716,34 @@ public class DayNightCycle : MonoBehaviour
 
         if (moonPivot != null)
         {
-            float moonRad = (timeOfDay - 18f) / 24f * Mathf.PI * 2f;
-            float moonElev = Mathf.Sin(moonRad) * 55f;
-            float moonAzimuth = Mathf.Lerp(220f, 40f, (timeOfDay >= 18f) ? (timeOfDay - 18f) / 12f : (timeOfDay + 6f) / 12f);
-            moonPivot.rotation = Quaternion.Euler(moonElev, moonAzimuth, 0f);
+            moonPivot.rotation = CalculateMoonRotation(timeOfDay);
         }
+
+        bool suppressSceneCelestials = (skyboxMode == SkyboxMode.ProceduralSkybox && hideSceneMoonAndStarsInProceduralMode);
 
         if (moonObject != null)
         {
-            // Moon object smoothly active when in view (from pre-sunset to dawn)
-            moonObject.SetActive(timeOfDay > 17.0f || timeOfDay < 6.8f);
+            // Moon object smoothly active when in view (from pre-sunset to dawn), unless procedural skybox renders the moon
+            moonObject.SetActive(!suppressSceneCelestials && (timeOfDay > 17.0f || timeOfDay < 6.8f));
         }
 
         // 5. Stars (Twinkling particles fade in gradually during dusk, fade out at dawn)
         if (starsParticleSystem != null)
         {
-            float targetEmission = starEmissionCurve != null ? Mathf.Max(0f, starEmissionCurve.Evaluate(normalizedTime)) : 0f;
+            float targetEmission = (!suppressSceneCelestials && starEmissionCurve != null) ? Mathf.Max(0f, starEmissionCurve.Evaluate(normalizedTime)) : 0f;
             var emission = starsParticleSystem.emission;
             emission.rateOverTime = targetEmission;
         }
 
-        // 6. Skybox Continuous S-Curve Blending (No material swaps, 100% continuous)
-        UpdateSkyboxSmooth(timeOfDay);
+        // 6. Skybox Update (Cubemap S-Curve Blending or Procedural Skybox)
+        if (skyboxMode == SkyboxMode.ProceduralSkybox)
+        {
+            UpdateProceduralSkybox(continuousSunRotation);
+        }
+        else
+        {
+            UpdateSkyboxSmooth(timeOfDay);
+        }
 
         // 7. Daylight Sensors (Streetlights & Lamps)
         bool isNightTime = (timeOfDay < 5.75f || timeOfDay >= 17.75f);
@@ -813,6 +838,51 @@ public class DayNightCycle : MonoBehaviour
         {
             RenderSettings.skybox = blendedSkyboxMaterial;
         }
+    }
+
+    private void UpdateProceduralSkybox(Quaternion continuousSunRotation)
+    {
+        if (proceduralSkyboxMaterial == null) return;
+
+        if (RenderSettings.skybox != proceduralSkyboxMaterial)
+        {
+            RenderSettings.skybox = proceduralSkyboxMaterial;
+        }
+
+        // Directional light forward points away from the sun; skybox shader expects vector toward the sun.
+        SkyboxProperty.SetSunDirection(proceduralSkyboxMaterial, -(continuousSunRotation * Vector3.forward));
+
+        if (moonPivot != null)
+        {
+            SkyboxProperty.SetMoonMatrix(proceduralSkyboxMaterial, moonPivot);
+        }
+        else
+        {
+            SkyboxProperty.SetMoonMatrix(proceduralSkyboxMaterial, Matrix4x4.Rotate(CalculateMoonRotation(timeOfDay)).inverse);
+        }
+
+        if (starPivot != null)
+        {
+            SkyboxProperty.SetStarMatrix(proceduralSkyboxMaterial, starPivot);
+        }
+        else
+        {
+            Quaternion starRot = Quaternion.Euler(timeOfDay * 15f, 23.4f, 0f);
+            SkyboxProperty.SetStarMatrix(proceduralSkyboxMaterial, Matrix4x4.Rotate(starRot).inverse);
+        }
+
+        if (RenderSettings.fog)
+        {
+            SkyboxProperty.SetFogColor(proceduralSkyboxMaterial, RenderSettings.fogColor);
+        }
+
+        // Shade the ground cubemap to match scene ambient + sun lighting so it doesn't stay full-bright at dusk/night
+        Color ambientTerm = RenderSettings.ambientLight * RenderSettings.ambientIntensity;
+        Color sunTerm = (sunLight != null && sunLight.enabled) ? (sunLight.color * (sunLight.intensity * 0.45f)) : Color.black;
+        Color moonTerm = (moonLight != null && moonLight.enabled) ? (moonLight.color * (moonLight.intensity * 0.5f)) : Color.black;
+        Color groundTint = ambientTerm + sunTerm + moonTerm;
+        groundTint.a = 1f;
+        SkyboxProperty.SetGroundColor(proceduralSkyboxMaterial, groundTint);
     }
 
     private void UpdateDaylightSensors(bool isNight)
@@ -1041,6 +1111,17 @@ public class DayNightCycle : MonoBehaviour
             : Mathf.Lerp(220f, 400f, (t > 18f ? (t - 18f) / 12f : (t + 6f) / 12f));
 
         return Quaternion.Euler(elevation, azimuth, 0f);
+    }
+
+    /// <summary>
+    /// Calculates moon orientation (elevation and azimuth) for a given time of day.
+    /// </summary>
+    public static Quaternion CalculateMoonRotation(float t)
+    {
+        float moonRad = (t - 18f) / 24f * Mathf.PI * 2f;
+        float moonElev = Mathf.Sin(moonRad) * 55f;
+        float moonAzimuth = Mathf.Lerp(220f, 40f, (t >= 18f) ? (t - 18f) / 12f : (t + 6f) / 12f);
+        return Quaternion.Euler(moonElev, moonAzimuth, 0f);
     }
 
     /// <summary>

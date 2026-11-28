@@ -1852,6 +1852,10 @@ MonoBehaviour:
   shadowGlideDuration: 0.8
   minSunElevation: 15
   maxSunElevation: 65
+  skyboxMode: 1
+  proceduralSkyboxMaterial: {fileID: 2100000, guid: b1a59cfa1190c8542b6a3724fe6104ce, type: 2}
+  starPivot: {fileID: 0}
+  hideSceneMoonAndStarsInProceduralMode: 1
   blendedSkyboxMaterial: {fileID: 2100000, guid: ca03f43f381be2b4b9c61f569e0e8785, type: 2}
   nightCubemap: {fileID: 8900000, guid: b64dc5c23b5a31242aabbc1ed246c924, type: 3}
   dawnCubemap: {fileID: 8900000, guid: 9a8c3b101b919f74abbe49ef15d51b94, type: 3}

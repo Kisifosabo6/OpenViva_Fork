@@ -1,0 +1,100 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &-1023918962031495926
+MonoBehaviour:
+  m_ObjectHideFlags: 11
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d0353a89b1f911e48b9e16bdc9f2e058, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  version: 10
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: AdvancedProceduralSkybox
+  m_Shader: {fileID: -6465566751694194690, guid: e70db875bf9874842806fedae007f256, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses:
+  - MOTIONVECTORS
+  m_LockedProperties: _SpaceTint
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _CloudMap:
+        m_Texture: {fileID: 2800000, guid: cc8c31fb0b5a4b14284dee637073af94, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _GroundCubemap:
+        m_Texture: {fileID: 8900000, guid: 3ab5d06a24e842968061428f7c151330, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MoonTexture:
+        m_Texture: {fileID: 2800000, guid: c6f0ee1841a082b4ab01af5e8457e65a, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _StarCubemap:
+        m_Texture: {fileID: 8900000, guid: 9978c36e4f179f1418141f78c93eaa07, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - unity_Lightmaps:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - unity_LightmapsInd:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - unity_ShadowMasks:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _AtmosphereThickness: 1
+    - _CloudAltitude: 3000
+    - _CloudDensity: 1
+    - _CloudOrentation: 0
+    - _CloudRotation: 48
+    - _CloudSpeed: 5
+    - _Exposure: 1.3
+    - _FogBlend: 0
+    - _FogOffset: 32
+    - _FogPower: 0.5
+    - _MoonSize: 0.04
+    - _NadirBlend: 3
+    - _QueueControl: 0
+    - _QueueOffset: 0
+    - _SpaceContrast: 1
+    - _StarIntensity: 0.01
+    - _SunCoverage: 512
+    - _SunRate: 1
+    - _SunSize: 1
+    - _ZenithBlend: 0.01
+    m_Colors:
+    - _CloudStrength: {r: 2, g: 2, b: 2, a: -0.1}
+    - _FogColor: {r: 0.7799491, g: 0.5999594, b: 0.5499835, a: 1}
+    - _GroundColor: {r: 0.21079938, g: 0.30554077, b: 0.4795764, a: 1}
+    - _MoonColor: {r: 1, g: 1, b: 1, a: 1}
+    - _SkyColor: {r: 0.3215686, g: 0.2901961, b: 0.2901961, a: 1}
+    - _SpaceTint: {r: 1, g: 1, b: 1, a: 1}
+    - _SunColor: {r: 2.996078, g: 2.996078, b: 2.996078, a: 1}
+    - _SunDirection: {r: -0.6427876, g: -0, b: -0.7660445, a: 0}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

@@ -15,18 +15,18 @@ RenderSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 10
   m_Fog: 1
-  m_FogColor: {r: 0.80000156, g: 0.5900086, b: 0.44001102, a: 1}
+  m_FogColor: {r: 0.7799491, g: 0.5999594, b: 0.5499835, a: 1}
   m_FogMode: 3
   m_FogDensity: 0.00390926
   m_LinearFogStart: 0
   m_LinearFogEnd: 300
-  m_AmbientSkyColor: {r: 0.80399996, g: 0.56000006, b: 0.44000015, a: 1}
+  m_AmbientSkyColor: {r: 0.32, g: 0.48, b: 0.78, a: 1}
   m_AmbientEquatorColor: {r: 0.114, g: 0.125, b: 0.133, a: 1}
   m_AmbientGroundColor: {r: 0.047, g: 0.043, b: 0.035, a: 1}
-  m_AmbientIntensity: 0.6193082
+  m_AmbientIntensity: 0.55
   m_AmbientMode: 3
   m_SubtractiveShadowColor: {r: 0.4668209, g: 0.50024104, b: 0.5849056, a: 1}
-  m_SkyboxMaterial: {fileID: 2100000, guid: ca03f43f381be2b4b9c61f569e0e8785, type: 2}
+  m_SkyboxMaterial: {fileID: 2100000, guid: b1a59cfa1190c8542b6a3724fe6104ce, type: 2}
   m_HaloStrength: 0.5
   m_FlareStrength: 1
   m_FlareFadeSpeed: 3
@@ -24651,7 +24651,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 22400762, guid: 67117722a812a2e46ab8cb8eafbf5f5e, type: 3}
       propertyPath: m_AnchoredPosition.y
-      value: 0.000030517578
+      value: -0.000019073486
       objectReference: {fileID: 0}
     - target: {fileID: 22426080, guid: 67117722a812a2e46ab8cb8eafbf5f5e, type: 3}
       propertyPath: m_AnchorMax.x
@@ -131998,8 +131998,8 @@ Light:
   m_Enabled: 1
   serializedVersion: 12
   m_Type: 1
-  m_Color: {r: 0.62, g: 0.48, b: 0.68, a: 1}
-  m_Intensity: 0.12701683
+  m_Color: {r: 0.65, g: 0.72, b: 0.88, a: 1}
+  m_Intensity: 0.010352941
   m_Range: 10
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -132090,7 +132090,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2123031338}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.48181522, y: -0.23143521, z: 0.13361917, w: -0.8345285}
+  m_LocalRotation: {x: -0.17101008, y: 0.8137977, z: -0.46984634, w: -0.29619813}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -208867,40 +208867,44 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1946662333823400947, guid: 2a1e7a6647b08e1458db967f53253c41, type: 3}
       propertyPath: m_LocalRotation.w
-      value: 0.93704516
+      value: 0.9396927
       objectReference: {fileID: 0}
     - target: {fileID: 1946662333823400947, guid: 2a1e7a6647b08e1458db967f53253c41, type: 3}
       propertyPath: m_LocalRotation.x
-      value: -0.07048885
+      value: 0.000000039429434
       objectReference: {fileID: 0}
     - target: {fileID: 1946662333823400947, guid: 2a1e7a6647b08e1458db967f53253c41, type: 3}
       propertyPath: m_LocalRotation.y
-      value: 0.34105653
+      value: 0.34202015
       objectReference: {fileID: 0}
     - target: {fileID: 1946662333823400947, guid: 2a1e7a6647b08e1458db967f53253c41, type: 3}
       propertyPath: m_LocalRotation.z
-      value: 0.025655841
+      value: -0.000000014351139
       objectReference: {fileID: 0}
     - target: {fileID: 2378192467707067705, guid: 2a1e7a6647b08e1458db967f53253c41, type: 3}
       propertyPath: hours
-      value: 17
+      value: 6
       objectReference: {fileID: 0}
     - target: {fileID: 2378192467707067705, guid: 2a1e7a6647b08e1458db967f53253c41, type: 3}
       propertyPath: minutes
-      value: 24
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 2378192467707067705, guid: 2a1e7a6647b08e1458db967f53253c41, type: 3}
       propertyPath: timeOfDay
-      value: 17.4
+      value: 6
       objectReference: {fileID: 0}
     - target: {fileID: 2378192467707067705, guid: 2a1e7a6647b08e1458db967f53253c41, type: 3}
       propertyPath: timeString
-      value: 17h24
+      value: 06h00
       objectReference: {fileID: 0}
     - target: {fileID: 2378192467707067705, guid: 2a1e7a6647b08e1458db967f53253c41, type: 3}
       propertyPath: skyFillLight
       value: 
       objectReference: {fileID: 2123031339}
+    - target: {fileID: 2378192467707067705, guid: 2a1e7a6647b08e1458db967f53253c41, type: 3}
+      propertyPath: currentCycleSpeed
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 2378192467707067705, guid: 2a1e7a6647b08e1458db967f53253c41, type: 3}
       propertyPath: useStabilizedShadows
       value: 0
@@ -209123,19 +209127,19 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3664851267037647280, guid: 2a1e7a6647b08e1458db967f53253c41, type: 3}
       propertyPath: m_IsActive
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 5865087016758747202, guid: 2a1e7a6647b08e1458db967f53253c41, type: 3}
       propertyPath: m_Color.b
-      value: 0.37501377
+      value: 0.99999744
       objectReference: {fileID: 0}
     - target: {fileID: 5865087016758747202, guid: 2a1e7a6647b08e1458db967f53253c41, type: 3}
       propertyPath: m_Color.g
-      value: 0.6500134
+      value: 0.79998094
       objectReference: {fileID: 0}
     - target: {fileID: 5865087016758747202, guid: 2a1e7a6647b08e1458db967f53253c41, type: 3}
       propertyPath: m_Color.r
-      value: 1
+      value: 0.67997074
       objectReference: {fileID: 0}
     - target: {fileID: 5865087016758747202, guid: 2a1e7a6647b08e1458db967f53253c41, type: 3}
       propertyPath: m_Enabled
@@ -209143,7 +209147,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5865087016758747202, guid: 2a1e7a6647b08e1458db967f53253c41, type: 3}
       propertyPath: m_Intensity
-      value: 0.5773492
+      value: 0.047058824
       objectReference: {fileID: 0}
     - target: {fileID: 5865087016758747202, guid: 2a1e7a6647b08e1458db967f53253c41, type: 3}
       propertyPath: m_Lightmapping
@@ -209599,27 +209603,27 @@ PrefabInstance:
       objectReference: {fileID: 1201822668043121546}
     - target: {fileID: 7547748073937194014, guid: 2a1e7a6647b08e1458db967f53253c41, type: 3}
       propertyPath: m_LocalRotation.w
-      value: -0.26618692
+      value: 0.9396927
       objectReference: {fileID: 0}
     - target: {fileID: 7547748073937194014, guid: 2a1e7a6647b08e1458db967f53253c41, type: 3}
       propertyPath: m_LocalRotation.x
-      value: -0.023682185
+      value: -0
       objectReference: {fileID: 0}
     - target: {fileID: 7547748073937194014, guid: 2a1e7a6647b08e1458db967f53253c41, type: 3}
       propertyPath: m_LocalRotation.y
-      value: 0.9598393
+      value: 0.34202015
       objectReference: {fileID: 0}
     - target: {fileID: 7547748073937194014, guid: 2a1e7a6647b08e1458db967f53253c41, type: 3}
       propertyPath: m_LocalRotation.z
-      value: -0.08539522
+      value: -0
       objectReference: {fileID: 0}
     - target: {fileID: 8035783566491987398, guid: 2a1e7a6647b08e1458db967f53253c41, type: 3}
       propertyPath: m_LocalRotation.w
-      value: 0.9991112
+      value: 0.99144495
       objectReference: {fileID: 0}
     - target: {fileID: 8035783566491987398, guid: 2a1e7a6647b08e1458db967f53253c41, type: 3}
       propertyPath: m_LocalRotation.x
-      value: 0.0421526
+      value: 0.1305262
       objectReference: {fileID: 0}
     - target: {fileID: 8035783566491987398, guid: 2a1e7a6647b08e1458db967f53253c41, type: 3}
       propertyPath: m_LocalRotation.y
@@ -209627,7 +209631,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8035783566491987398, guid: 2a1e7a6647b08e1458db967f53253c41, type: 3}
       propertyPath: m_LocalRotation.z
-      value: 0.0000000018626449
+      value: -0
       objectReference: {fileID: 0}
     - target: {fileID: 8178511622955192755, guid: 2a1e7a6647b08e1458db967f53253c41, type: 3}
       propertyPath: m_Mesh
@@ -258261,7 +258265,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4195221455548657590, guid: c5fbd61af611dca4292391fbf6f06335, type: 3}
       propertyPath: m_Intensity
-      value: 0.0067591597
+      value: 0.06
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

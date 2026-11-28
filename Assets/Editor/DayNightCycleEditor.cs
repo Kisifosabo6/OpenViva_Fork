@@ -26,6 +26,10 @@ public class DayNightCycleEditor : Editor
     private SerializedProperty minSunElevationProp;
     private SerializedProperty maxSunElevationProp;
 
+    private SerializedProperty skyboxModeProp;
+    private SerializedProperty proceduralSkyboxMaterialProp;
+    private SerializedProperty starPivotProp;
+    private SerializedProperty hideSceneMoonAndStarsInProceduralModeProp;
     private SerializedProperty blendedSkyboxMaterialProp;
     private SerializedProperty nightCubemapProp;
     private SerializedProperty dawnCubemapProp;
@@ -69,6 +73,10 @@ public class DayNightCycleEditor : Editor
         minSunElevationProp = serializedObject.FindProperty("minSunElevation");
         maxSunElevationProp = serializedObject.FindProperty("maxSunElevation");
 
+        skyboxModeProp = serializedObject.FindProperty("skyboxMode");
+        proceduralSkyboxMaterialProp = serializedObject.FindProperty("proceduralSkyboxMaterial");
+        starPivotProp = serializedObject.FindProperty("starPivot");
+        hideSceneMoonAndStarsInProceduralModeProp = serializedObject.FindProperty("hideSceneMoonAndStarsInProceduralMode");
         blendedSkyboxMaterialProp = serializedObject.FindProperty("blendedSkyboxMaterial");
         nightCubemapProp = serializedObject.FindProperty("nightCubemap");
         dawnCubemapProp = serializedObject.FindProperty("dawnCubemap");
@@ -238,13 +246,25 @@ public class DayNightCycleEditor : Editor
 
             EditorGUILayout.Space(4);
             EditorGUILayout.LabelField("Skybox Assets", EditorStyles.miniBoldLabel);
-            if (blendedSkyboxMaterialProp != null) EditorGUILayout.PropertyField(blendedSkyboxMaterialProp);
-            if (nightCubemapProp != null) EditorGUILayout.PropertyField(nightCubemapProp);
-            if (dawnCubemapProp != null) EditorGUILayout.PropertyField(dawnCubemapProp);
-            if (morningCubemapProp != null) EditorGUILayout.PropertyField(morningCubemapProp);
-            if (dayCubemapProp != null) EditorGUILayout.PropertyField(dayCubemapProp);
-            if (afternoonCubemapProp != null) EditorGUILayout.PropertyField(afternoonCubemapProp);
-            if (duskCubemapProp != null) EditorGUILayout.PropertyField(duskCubemapProp);
+            if (skyboxModeProp != null) EditorGUILayout.PropertyField(skyboxModeProp);
+
+            bool isProcedural = skyboxModeProp != null && skyboxModeProp.enumValueIndex == (int)SkyboxMode.ProceduralSkybox;
+            if (isProcedural)
+            {
+                if (proceduralSkyboxMaterialProp != null) EditorGUILayout.PropertyField(proceduralSkyboxMaterialProp);
+                if (starPivotProp != null) EditorGUILayout.PropertyField(starPivotProp);
+                if (hideSceneMoonAndStarsInProceduralModeProp != null) EditorGUILayout.PropertyField(hideSceneMoonAndStarsInProceduralModeProp);
+            }
+            else
+            {
+                if (blendedSkyboxMaterialProp != null) EditorGUILayout.PropertyField(blendedSkyboxMaterialProp);
+                if (nightCubemapProp != null) EditorGUILayout.PropertyField(nightCubemapProp);
+                if (dawnCubemapProp != null) EditorGUILayout.PropertyField(dawnCubemapProp);
+                if (morningCubemapProp != null) EditorGUILayout.PropertyField(morningCubemapProp);
+                if (dayCubemapProp != null) EditorGUILayout.PropertyField(dayCubemapProp);
+                if (afternoonCubemapProp != null) EditorGUILayout.PropertyField(afternoonCubemapProp);
+                if (duskCubemapProp != null) EditorGUILayout.PropertyField(duskCubemapProp);
+            }
 
             EditorGUILayout.Space(4);
             if (GUILayout.Button("Auto-Find Scene References", GUILayout.Height(24)))

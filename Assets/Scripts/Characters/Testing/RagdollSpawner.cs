@@ -156,6 +156,15 @@ public class RagdollSpawner : MonoBehaviour
         GameObject instance = Instantiate(prefabToSpawn, targetLocation.position, targetLocation.rotation.normalized);
         instance.name = "RagdollCharacter_" + Time.frameCount;
 
+        foreach (var smr in instance.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+        {
+            smr.updateWhenOffscreen = true;
+            if (smr.localBounds.size.sqrMagnitude < 0.01f && smr.sharedMesh != null)
+            {
+                smr.localBounds = smr.sharedMesh.bounds;
+            }
+        }
+
         return instance;
     }
 
@@ -311,6 +320,16 @@ public class RagdollSpawner : MonoBehaviour
 
         Outline newOutline = newChar.AddComponent<Outline>();
         newOutline.enabled = false;
+
+        if (!newChar.TryGetComponent<BlendshapeTranslator>(out _))
+        {
+            newChar.AddComponent<BlendshapeTranslator>();
+        }
+
+        if (FindFirstObjectByType<CharacterAnimationOverlay>() == null)
+        {
+            gameObject.AddComponent<CharacterAnimationOverlay>();
+        }
 
         Debug.Log($"Ragdoll fully auto-setup on {newChar.name}");
     }
