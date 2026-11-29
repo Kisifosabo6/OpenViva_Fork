@@ -1,19 +1,27 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Animations;
 using UnityEngine.InputSystem;
+using UnityEngine.Playables;
+using Viva.Dolls;
 using Viva.Interaction;
 
 /// <summary>
 /// Lightweight, self-contained OnGUI overlay for previewing any AnimationClip
-/// from Resources/Animations/shinobu/BUILD/blender_exports on spawned characters.
-/// Supports isolating facial blendshape curves while keeping the body standing still
-/// and freezing the head/neck bones for easy inspection. Toggle visibility with F8.
+/// from Resources/Animations/shinobu/BUILD/blender_exports on Ragdoll, .viva,
+/// and Steganograph (DollInstance) characters.
+/// Toggle visibility with F8 (enabled via OpenViva > Dev > Animation Tester).
 /// </summary>
 public class CharacterAnimationOverlay : MonoBehaviour
 {
     private const string CLIPS_RESOURCE_PATH = "Animations/shinobu/BUILD/blender_exports";
-    private const string BASE_CLIP_NAME = "stand_happy_idle_loop";
+
+    private sealed class TargetEntry
+    {
+        public Animator animator;
+        public string displayName;
+    }
 
     [Header("Overlay Settings")]
     public bool showOverlay = true;
@@ -21,21 +29,30 @@ public class CharacterAnimationOverlay : MonoBehaviour
 
     private AnimationClip[] _allClips = Array.Empty<AnimationClip>();
     private readonly List<AnimationClip> _filteredClips = new();
+    private readonly List<TargetEntry> _characterTargets = new();
     private string _searchFilter = string.Empty;
     private bool _dropdownOpen = false;
+    private bool _targetDropdownOpen = false;
     private Vector2 _scrollPos;
+    private Vector2 _targetScrollPos;
     private int _selectedClipIndex = -1;
 
-    private bool _isolateFace = true;
+    private bool _isolateFace = false;
     private bool _freezeHead = false;
     private bool _isPaused = false;
 
     private Animator _targetAnimator;
     private BlendshapeTranslator _targetTranslator;
-    private RuntimeAnimatorController _originalController;
-    private AnimatorOverrideController _overrideController;
+    private CharacterAI _targetAI;
+    private bool _aiOverridesActive;
+    private bool _savedHeadTracking;
+    private bool _savedBlinking;
+    private CharacterInteractable _lastSceneSelection;
     private AnimationClip _selectedClip;
-    private string _activeClipName = "Default (Standing)";
+    private string _activeClipName = "Default (Idle)";
+
+    private PlayableGraph _playableGraph;
+    private AnimationClipPlayable _clipPlayable;
 
     private GameObject _isolatedProxyRoot;
     private SkinnedMeshRenderer _isolatedProxyRenderer;
@@ -50,10 +67,13 @@ public class CharacterAnimationOverlay : MonoBehaviour
     private void Awake()
     {
         LoadClips();
+        RefreshCharacterList();
     }
 
     private void OnDestroy()
     {
+        RestoreCharacterAIOverrides();
+        DestroyPlayableGraph();
         if (_targetTranslator != null)
         {
             _targetTranslator.SetProxyOverride(null);
@@ -71,13 +91,32 @@ public class CharacterAnimationOverlay : MonoBehaviour
             showOverlay = !showOverlay;
         }
 
-        if (_isolateFace && _selectedClip != null && _targetTranslator != null)
+        if (!showOverlay) return;
+
+        bool canIsolateFace = _isolateFace && _targetTranslator != null;
+        if (!canIsolateFace && _playableGraph.IsValid() && _selectedClip != null && !_isPaused)
+        {
+            if (!_selectedClip.isLooping && _selectedClip.length > 0.001f && _clipPlayable.GetTime() >= _selectedClip.length)
+            {
+                _clipPlayable.SetTime(0d);
+            }
+        }
+
+        if (_selectedClip != null && _targetTranslator != null)
         {
             EnsureIsolatedProxy();
-            if (!_isPaused && _selectedClip.length > 0.001f)
+            if (canIsolateFace)
             {
-                _isolatedSampleTime = (_isolatedSampleTime + Time.deltaTime) % _selectedClip.length;
+                if (!_isPaused && _selectedClip.length > 0.001f)
+                {
+                    _isolatedSampleTime = (_isolatedSampleTime + Time.deltaTime) % _selectedClip.length;
+                }
             }
+            else if (_playableGraph.IsValid() && _selectedClip.length > 0.001f)
+            {
+                _isolatedSampleTime = (float)(_clipPlayable.GetTime() % _selectedClip.length);
+            }
+
             _selectedClip.SampleAnimation(_isolatedProxyRoot, _isolatedSampleTime);
             _targetTranslator.SetProxyOverride(_isolatedProxyRenderer);
         }
@@ -116,6 +155,14 @@ public class CharacterAnimationOverlay : MonoBehaviour
         _isolatedProxyRenderer = BlendshapeTranslator.CreateProxyRenderer(_isolatedProxyRoot.transform);
     }
 
+    private void DestroyPlayableGraph()
+    {
+        if (_playableGraph.IsValid())
+        {
+            _playableGraph.Destroy();
+        }
+    }
+
     private void LoadClips()
     {
         AnimationClip[] loaded = Resources.LoadAll<AnimationClip>(CLIPS_RESOURCE_PATH);
@@ -150,44 +197,137 @@ public class CharacterAnimationOverlay : MonoBehaviour
         }
     }
 
+    public void RefreshCharacterList()
+    {
+        _characterTargets.Clear();
+        var seen = new HashSet<Animator>();
+        Animator[] animators = FindObjectsByType<Animator>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+
+        for (int i = 0; i < animators.Length; i++)
+        {
+            Animator anim = animators[i];
+            if (anim == null || !seen.Add(anim)) continue;
+
+            DollInstance doll = anim.GetComponentInParent<DollInstance>() ?? anim.GetComponentInChildren<DollInstance>(true);
+            CharacterAI ai = anim.GetComponentInParent<CharacterAI>() ?? anim.GetComponentInChildren<CharacterAI>(true);
+            CharacterInteractable interactable = anim.GetComponentInParent<CharacterInteractable>() ?? anim.GetComponentInChildren<CharacterInteractable>(true);
+            RagdollController ragdoll = anim.GetComponentInParent<RagdollController>() ?? anim.GetComponentInChildren<RagdollController>(true);
+            BlendshapeTranslator translator = anim.GetComponentInParent<BlendshapeTranslator>() ?? anim.GetComponentInChildren<BlendshapeTranslator>(true);
+
+            // Skip non-character animators (doors, props, UI, etc.)
+            if (doll == null && ai == null && interactable == null && ragdoll == null && translator == null)
+                continue;
+
+            // Skip hidden mirror/viewport preview dolls
+            if (ai != null && ai.isPreviewMode)
+                continue;
+
+            string tag = doll != null ? "Steganograph"
+                       : ragdoll != null ? "Ragdoll"
+                       : ".viva";
+
+            string baseName = interactable != null && !string.IsNullOrEmpty(interactable.characterName)
+                ? interactable.characterName
+                : anim.transform.root.name;
+
+            _characterTargets.Add(new TargetEntry
+            {
+                animator = anim,
+                displayName = $"[{tag}] {baseName}"
+            });
+        }
+
+        _characterTargets.Sort((a, b) => string.Compare(a.displayName, b.displayName, StringComparison.OrdinalIgnoreCase));
+    }
+
     private Animator ResolveTargetAnimator()
     {
-        if (CharacterSelectionManager.Instance != null && CharacterSelectionManager.Instance.SelectedCharacter != null)
+        CharacterInteractable currentSelection = CharacterSelectionManager.Instance != null
+            ? CharacterSelectionManager.Instance.SelectedCharacter
+            : null;
+
+        if (currentSelection != null && currentSelection != _lastSceneSelection)
         {
-            Animator selAnim = CharacterSelectionManager.Instance.SelectedCharacter.GetComponentInChildren<Animator>(true);
+            _lastSceneSelection = currentSelection;
+            Animator selAnim = currentSelection.GetComponentInChildren<Animator>(true);
             if (selAnim != null)
             {
                 SetTargetAnimator(selAnim);
                 return _targetAnimator;
             }
         }
+        else if (currentSelection == null)
+        {
+            _lastSceneSelection = null;
+        }
 
         if (_targetAnimator != null) return _targetAnimator;
 
-        BlendshapeTranslator translator = FindFirstObjectByType<BlendshapeTranslator>();
-        if (translator != null)
+        RefreshCharacterList();
+        if (_characterTargets.Count > 0)
         {
-            Animator anim = translator.GetComponentInChildren<Animator>(true);
-            if (anim != null)
-            {
-                SetTargetAnimator(anim);
-            }
+            SetTargetAnimator(_characterTargets[0].animator);
         }
 
         return _targetAnimator;
     }
 
+    private string GetTargetDisplayName(Animator target)
+    {
+        if (target == null) return "None (spawn a character)";
+        for (int i = 0; i < _characterTargets.Count; i++)
+        {
+            if (_characterTargets[i].animator == target)
+            {
+                return _characterTargets[i].displayName;
+            }
+        }
+        return target.transform.root.name;
+    }
+
+    private void ApplyCharacterAIOverrides()
+    {
+        if (_targetAI == null || _aiOverridesActive) return;
+        _savedHeadTracking = _targetAI.enableHeadTracking;
+        _savedBlinking = _targetAI.enableBlinking;
+        _targetAI.enableHeadTracking = false;
+        _targetAI.enableBlinking = false;
+        _aiOverridesActive = true;
+    }
+
+    private void RestoreCharacterAIOverrides()
+    {
+        if (_targetAI != null && _aiOverridesActive)
+        {
+            _targetAI.enableHeadTracking = _savedHeadTracking;
+            _targetAI.enableBlinking = _savedBlinking;
+        }
+        _aiOverridesActive = false;
+    }
+
     public void SetTargetAnimator(Animator anim)
     {
         if (anim == null || anim == _targetAnimator) return;
+
+        RestoreCharacterAIOverrides();
+        DestroyPlayableGraph();
         if (_targetTranslator != null) _targetTranslator.SetProxyOverride(null);
 
         _targetAnimator = anim;
+        _targetAI = anim.GetComponentInParent<CharacterAI>() ?? anim.GetComponentInChildren<CharacterAI>(true);
         _targetTranslator = anim.GetComponentInParent<BlendshapeTranslator>() ?? anim.GetComponentInChildren<BlendshapeTranslator>(true);
-        _originalController = anim.runtimeAnimatorController;
-        _overrideController = null;
+        if (_targetTranslator == null)
+        {
+            GameObject host = _targetAI != null ? _targetAI.gameObject : anim.transform.root.gameObject;
+            _targetTranslator = host.AddComponent<BlendshapeTranslator>();
+        }
+        _targetTranslator.RefreshMappings();
+
         _hasFrozenPose = false;
-        _activeClipName = "Default (Standing)";
+        _selectedClip = null;
+        _selectedClipIndex = -1;
+        _isPaused = false;
+        _activeClipName = "Default (Idle)";
     }
 
     private void PlaySelectedClip(AnimationClip clip)
@@ -198,8 +338,9 @@ public class CharacterAnimationOverlay : MonoBehaviour
         _selectedClip = clip;
         _isolatedSampleTime = 0f;
         _activeClipName = clip.name;
+        ApplyCharacterAIOverrides();
 
-        if (_isolateFace)
+        if (_isolateFace && _targetTranslator != null)
         {
             RestoreDefaultBodyClip(anim);
             return;
@@ -210,40 +351,33 @@ public class CharacterAnimationOverlay : MonoBehaviour
 
     private void ApplyFullBodyClip(Animator anim, AnimationClip clip)
     {
-        if (_originalController == null)
-        {
-            _originalController = anim.runtimeAnimatorController;
-        }
-        if (_originalController == null) return;
+        if (anim == null || clip == null) return;
 
-        if (_overrideController == null || _overrideController.runtimeAnimatorController != _originalController)
+        DestroyPlayableGraph();
+        _clipPlayable = AnimationPlayableUtilities.PlayClip(anim, clip, out _playableGraph);
+        if (_playableGraph.IsValid())
         {
-            _overrideController = new AnimatorOverrideController(_originalController);
+            _playableGraph.GetRootPlayable(0).SetSpeed(_isPaused ? 0d : 1d);
         }
-
-        _overrideController[BASE_CLIP_NAME] = clip;
-        anim.runtimeAnimatorController = _overrideController;
-        anim.speed = _isPaused ? 0f : 1f;
-        anim.Play("Standing", 0, 0f);
     }
 
     private void RestoreDefaultBodyClip(Animator anim)
     {
-        if (anim != null && _originalController != null)
+        DestroyPlayableGraph();
+        if (anim != null)
         {
-            anim.runtimeAnimatorController = _originalController;
             anim.speed = _isPaused ? 0f : 1f;
-            anim.Play("Standing", 0, 0f);
         }
     }
 
     private void ResetToDefault()
     {
         Animator anim = ResolveTargetAnimator();
+        RestoreCharacterAIOverrides();
         _selectedClip = null;
         _selectedClipIndex = -1;
         _isPaused = false;
-        _activeClipName = "Default (Standing)";
+        _activeClipName = "Default (Idle)";
 
         if (_targetTranslator != null)
         {
@@ -267,8 +401,8 @@ public class CharacterAnimationOverlay : MonoBehaviour
             return;
         }
 
-        float width = 370f;
-        float height = _dropdownOpen ? 500f : 230f;
+        float width = 390f;
+        float height = (_dropdownOpen || _targetDropdownOpen) ? 520f : 255f;
         Rect panelRect = new Rect(12, 12, width, height);
 
         GUI.Box(panelRect, string.Empty);
@@ -276,18 +410,70 @@ public class CharacterAnimationOverlay : MonoBehaviour
 
         GUILayout.BeginHorizontal();
         GUILayout.Label($"<b>Character Animations</b> ({_allClips.Length})", new GUIStyle(GUI.skin.label) { richText = true });
-        if (GUILayout.Button("Hide (F8)", GUILayout.Width(75)))
+        if (GUILayout.Button($"Hide ({toggleKey})", GUILayout.Width(75)))
         {
             showOverlay = false;
         }
         GUILayout.EndHorizontal();
 
         Animator target = ResolveTargetAnimator();
-        string targetName = target != null ? target.transform.root.name : "None (spawn a character)";
-        GUILayout.Label($"Target: {targetName} | Clip: {_activeClipName}");
+        string targetLabel = GetTargetDisplayName(target);
 
-        bool nextIsolate = GUILayout.Toggle(_isolateFace, " Isolate Face Only (Keep Standing Still)");
-        if (nextIsolate != _isolateFace)
+        GUILayout.BeginHorizontal();
+        GUILayout.Label("Target:", GUILayout.Width(48));
+        if (GUILayout.Button((_targetDropdownOpen ? "▲ " : "▼ ") + targetLabel, GUILayout.ExpandWidth(true)))
+        {
+            _targetDropdownOpen = !_targetDropdownOpen;
+            if (_targetDropdownOpen)
+            {
+                _dropdownOpen = false;
+                RefreshCharacterList();
+            }
+        }
+        if (GUILayout.Button("↻", GUILayout.Width(26)))
+        {
+            RefreshCharacterList();
+        }
+        GUILayout.EndHorizontal();
+
+        if (_targetDropdownOpen)
+        {
+            _targetScrollPos = GUILayout.BeginScrollView(_targetScrollPos, GUI.skin.box, GUILayout.Height(140));
+            if (_characterTargets.Count == 0)
+            {
+                GUILayout.Label("No characters found in scene.");
+            }
+            else
+            {
+                for (int i = 0; i < _characterTargets.Count; i++)
+                {
+                    TargetEntry entry = _characterTargets[i];
+                    if (entry.animator == null) continue;
+                    bool isCurrent = entry.animator == target;
+                    if (isCurrent) GUI.backgroundColor = new Color(0.45f, 0.75f, 1f, 1f);
+
+                    if (GUILayout.Button(entry.displayName, GUILayout.Height(22)))
+                    {
+                        SetTargetAnimator(entry.animator);
+                        _targetDropdownOpen = false;
+                    }
+
+                    GUI.backgroundColor = Color.white;
+                }
+            }
+            GUILayout.EndScrollView();
+        }
+
+        GUILayout.Label($"Clip: {_activeClipName}");
+
+        bool hasTranslator = _targetTranslator != null;
+        GUI.enabled = hasTranslator;
+        string isolateLabel = hasTranslator
+            ? " Isolate Face Only (Keep Standing Still)"
+            : " Isolate Face Only (No BlendshapeTranslator)";
+        bool nextIsolate = GUILayout.Toggle(_isolateFace, isolateLabel);
+        GUI.enabled = true;
+        if (nextIsolate != _isolateFace && hasTranslator)
         {
             _isolateFace = nextIsolate;
             if (_selectedClip != null && target != null)
@@ -320,10 +506,12 @@ public class CharacterAnimationOverlay : MonoBehaviour
             _searchFilter = nextFilter;
             ApplyFilter();
             _dropdownOpen = true;
+            _targetDropdownOpen = false;
         }
         if (GUILayout.Button(_dropdownOpen ? "▲ Close" : "▼ Select", GUILayout.Width(80)))
         {
             _dropdownOpen = !_dropdownOpen;
+            if (_dropdownOpen) _targetDropdownOpen = false;
         }
         GUILayout.EndHorizontal();
 
@@ -336,7 +524,14 @@ public class CharacterAnimationOverlay : MonoBehaviour
         if (GUILayout.Button(_isPaused ? "Resume" : "Pause"))
         {
             _isPaused = !_isPaused;
-            if (target != null) target.speed = _isPaused ? 0f : 1f;
+            if (_playableGraph.IsValid())
+            {
+                _playableGraph.GetRootPlayable(0).SetSpeed(_isPaused ? 0d : 1d);
+            }
+            else if (target != null)
+            {
+                target.speed = _isPaused ? 0f : 1f;
+            }
         }
         GUI.enabled = true;
         GUILayout.EndHorizontal();

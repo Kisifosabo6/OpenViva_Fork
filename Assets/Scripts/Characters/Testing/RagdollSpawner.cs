@@ -326,11 +326,6 @@ public class RagdollSpawner : MonoBehaviour
             newChar.AddComponent<BlendshapeTranslator>();
         }
 
-        if (FindFirstObjectByType<CharacterAnimationOverlay>() == null)
-        {
-            gameObject.AddComponent<CharacterAnimationOverlay>();
-        }
-
         Debug.Log($"Ragdoll fully auto-setup on {newChar.name}");
     }
 
