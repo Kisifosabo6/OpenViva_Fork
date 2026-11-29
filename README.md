@@ -45,63 +45,27 @@ Recommended:
 - Blender (3D modeling)
 - Krita (2D art)
 
-### Third-Party & Restricted Dependencies
-The following dependencies are third-party paid, proprietary, or subject to redistribution restrictions (such as the Unity Asset Store EULA or character IP) that cannot be freely shared:
+### Third-Party, Licensed & Restricted Assets/Packages
+Upstream retains several third-party, commercial, or IP-restricted assets and packages (most of which are not redistributed in the public repository). This fork **does not remove** upstream's support for those packages—instead, it **decouples hard compile-time dependencies and provides open-source alternatives/fallbacks** (while keeping `.gitignore` rules for local paid/IP-restricted files) so anyone can cleanly clone, compile, and develop out of the box:
 
-* **Cloth & Dynamic Physics Simulation (Magica Cloth 2 / Dynamic Bone):**
-  * *Type:* Commercial Unity Asset Store package. Excluded from repository tracking.
-  * *TODO: Fetching/building free replacements* (e.g., native Unity Cloth or open-source job-based spring bone physics).
-* **Skybox Texture Pack (`Assets/Plugins/Fantasy Skybox FREE`):**
-  * *Type:* Unity Asset Store EULA asset (redistribution restricted even if free on store).
-  * *TODO: Fetching/building free replacements* (procedural day-night cycle shaders / CC0 public domain textures).
+* **Cloth & Dynamic Physics Simulation (`Magica Cloth 2` / `Dynamic Bone`):**
+  * *Status:* Commercial Unity Asset Store packages are excluded from tracking. `PhysicsAttacher` is decoupled from hard `MagicaCloth2` dependencies and falls back cleanly, alongside an embedded open-source `com.unity.springbone` (UnityChan SpringBone) integration and `RagdollAnimator2_Stub`.
+* **Skybox & Environment (`Fantasy Skybox FREE`):**
+  * *Status:* Unity Asset Store EULA skybox textures are excluded. This fork integrates an open-source `AdvancedProceduralSkybox` with `DayNightCycle` and custom procedural moon/star shaders as a drop-in fallback.
 * **Character IP, Meshes & Voice Lines:**
-  * *Type:* Legacy fan-game assets extracted from older builds or third-party franchises. Excluded from the repository (see detailed IP notice below).
-  * *TODO: Fetching/building free replacements* (original community 3D character models, custom clothing cards, and open-source voice packs).
-* **Level & Prefab Painting Tooling (nTools / Prefab Painter):**
-  * *Type:* Legacy commercial editor tool leftovers.
-  * *TODO: Fetching/building free replacements* (Unity native Polybrush, Terrain Tools, and open-source editor utilities).
+  * *Status:* Copyrighted character likenesses, models, and voice packs are excluded from the repository (see the IP notice below). This fork provides clean default humanoid/clothing assets (`default_body.fbx`, modular `Assets/Models/clothes/`) and a runtime steganographic `.png` / `.viva` character card loader (`Dolls` / `Stegosaurus`) so community-provided cards work without bundling copyrighted IP.
+* **Legacy Editor Tooling (`nTools / Prefab Painter`):**
+  * *Status:* Dead references to obsolete commercial editor scripts that broke fresh clones were stripped so the project compiles cleanly.
 
-## Fork Enhancements & Detailed Changes (vs. Upstream `dev`)
+## Fork Scope & Upstream Compatibility
 
-This fork focuses on stabilizing the project for open-source development, removing commercial asset dependencies, enhancing desktop interaction, and overhauling environmental immersion. Below is a module-by-module breakdown of key differences compared to upstream:
+This fork builds upon `OpenViva/OpenViva_Official` (`dev`) while **maintaining compatibility with upstream** so useful improvements can be shared or adopted back into the main project if desired. Its focus areas are:
 
-### 1. UI & Desktop Player Interaction
-* **`Assets/Scripts/UI/PauseMenu.cs` & Book Prefabs:**
-  * **Dynamic Page Bone Binding:** Interactive UI page canvases (`LeftPage` / `RightPage`) are now dynamically parented directly to armature leaf bones (`book_r/UI_l` and `book_l/UI_r`) with configurable local offset vectors and Euler angles.
-  * **Desktop Camera Alignment:** Added desktop closer-placement options and automatic `GraphicRaycaster` initialization across all canvas pages to prevent hands from obstructing mouse raycasts.
-* **`Assets/Scripts/PlatformDependant/Desktop/PlayerKB_GrabObject.cs`:**
-  * Refined desktop item-grabbing mechanics, object rotation controls, and raycast hit detection for keyboard/mouse gameplay.
-* **`Assets/Scripts/Player/PlayerSwitchInputMode.cs`:**
-  * Stabilized hot-swapping between VR and Desktop input modes without resetting the player camera or breaking interactable references.
+* **Clone-and-Build Accessibility:** Providing open-source fallbacks and decoupled integrations so contributors can compile and test without paid packages or restricted assets.
+* **Framework-First Character Pipeline:** Runtime `.png` / `.viva` card loading, cross-rig blendshape translation, and active ragdoll / spring-bone physics on clean default rigs.
+* **VR & Desktop Parity:** Unified physical hand/object interactions, mechanical doors/latches, and seamless runtime VR/Desktop mode switching.
 
-### 2. Proprietary Asset Decoupling & Build Fixes
-* **`Assets/Scripts/Characters/Testing/PhysicsAttacher.cs`:**
-  * Decoupled runtime bone physics from the proprietary `MagicaCloth2` package. The system now checks for package presence and logs clean fallbacks, allowing the project to compile and run in pure open-source environments.
-* **`Assets/Scripts/PlatformDependant/Desktop/Minigame/FruitCutMinigame.cs`:**
-  * Stripped dead references to the commercial `nTools.PrefabPainter` editor tool.
-* **Cleanup of Commercial Leftovers:**
-  * Removed obsolete `PrefabPainterSettings` scripts and broken asset meta files that caused compiler errors on fresh clones.
-* **Compiler Warning Suppression (`Assets/csc.rsp` & `.editorconfig`):**
-  * Configured project-wide compiler rulesets to suppress non-critical domain reload warnings (`UDR0001` through `UDR0005`) from Unity Project Auditor.
-
-### 3. Rendering, Skybox & Day-Night Simulation
-* **`Assets/Scripts/World/DayNightCycle.cs` & `DaylightSensor.cs`:**
-  * Implemented smooth orbital calculations for celestial bodies (sun and moon) and multi-phase skybox blending across time transitions (`Dawn`, `Morning`, `Day`, `Afternoon`, `Dusk`, `Night`).
-* **Custom Shaders (`Assets/Shaders/Sky/StylizedMoon.shader`):**
-  * Added stylized celestial moon and star shaders with procedural phase shading.
-* **Water & Lighting Polish:**
-  * Tuned `PlanarReflection.cs` and `UWa-Template-Anime.mat` for stylized water reflections.
-  * Fine-tuned `QualitySettings.asset` with 4x MSAA anti-aliasing, optimized shadow normal bias (0.4), and vSync adjustments for smooth high-refresh VR/desktop playback.
-
-### 4. Audio & Ambiance
-* **`Assets/Scripts/Audio/Ambiance/DynamicAmbianceController.cs` & `StaticAmbianceManager.cs`:**
-  * Dynamic environmental sound mixing reacting to indoor/outdoor triggers and time-of-day transitions.
-* **Steam Audio Integration (`Assets/Plugins/SteamAudio/`):**
-  * Configured binaural spatial listener settings for accurate 3D directional sound simulation.
-
-### 5. Companion Prefab & Scene Hygiene
-* **`Assets/Scenes/MainScene.unity` & `Landscape_Main.unity`:**
-  * Cleaned up dangling scene components, sanitized missing script references, and synchronized environment lighting with the updated day-night cycle.
+For a detailed technical breakdown of all functional additions and differences compared to `upstream/dev`, see [FORK_CHANGES.md](FORK_CHANGES.md).
 
 
 ## Licensing & Intellectual Property (IP)

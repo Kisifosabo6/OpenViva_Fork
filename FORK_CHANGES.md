@@ -3,7 +3,7 @@
 This document summarizes the **functional additions, refactors, and tooling changes** in this fork compared to `OpenViva/OpenViva_Official` (`upstream/dev` at `c5312543`), intentionally omitting scene-specific layout, lighting, and lightmap tweaks.
 
 The overarching goals of this fork are:
-1. **Pure open-source builds** — removing paid/proprietary dependencies so anyone can clone and compile cleanly.
+1. **Clone-and-build accessibility** — decoupling hard compile-time dependencies on paid/proprietary packages and providing open-source fallbacks/alternatives while maintaining upstream compatibility.
 2. **Runtime character loading without copyrighted IP** — loading community `.png` / `.viva` character cards onto clean default meshes.
 3. **Physical VR & Desktop interaction parity** — PhysX hands, mechanical doors/latches, and runtime VR/Desktop switching.
 4. **In-editor & runtime developer tooling** — animation previewing, scene collision setup, and day-night/skybox tools.
@@ -16,7 +16,7 @@ The overarching goals of this fork are:
 * **In-Game Browser & Mirror UI:**
   * `DollCardBrowser`, `DollMirrorMenu`, `DollPageScroller`, `DollPreviewViewport`, and `DollPoseCache` provide an interactive mirror menu for browsing, previewing, and spawning `DollInstance` / `DollModel` characters.
 * **Clean Default Body & Clothing Assets (`Assets/Materials/Dolls/`, `Assets/Models/clothes/`, `Assets/Prefabs/Dolls/`):**
-  * Includes `DefaultDoll.prefab`, cleaned `default_body.fbx`, `default_armature.fbx`, `DollAC.controller`, `DollAvatar.asset`, default clothing/shoe materials and textures, plus modular clothing meshes (`Assets/Models/clothes/`: blouse, tshirt, shirt, skirt, swimsuit, spats, stockings, towelWrap, sandals, shoe, sunhat, bracelet) to replace proprietary character assets.
+  * Includes `DefaultDoll.prefab`, cleaned `default_body.fbx`, `default_armature.fbx`, `DollAC.controller`, `DollAvatar.asset`, default clothing/shoe materials and textures, plus modular clothing meshes (`Assets/Models/clothes/`: blouse, tshirt, shirt, skirt, swimsuit, spats, stockings, towelWrap, sandals, shoe, sunhat, bracelet) as clean, redistributable defaults.
 
 ## 2. Character AI, Active Ragdoll, Hair Physics & Blendshapes
 * **AI & Physical Reactions (`Assets/Scripts/Characters/`):**
@@ -47,7 +47,7 @@ The overarching goals of this fork are:
 
 ## 4. Procedural Skybox, Day-Night Cycle & Rendering
 * **Procedural Skybox (`Assets/3rd Party/AdvancedProceduralSkybox/` + `Assets/Scripts/World/DayNightCycle.cs`):**
-  * Ported `AdvancedProceduralSkybox` and integrated it with `DayNightCycle`, `DaylightSensor`, and `Assets/Editor/DayNightCycleEditor.cs` (replacing the restricted `Fantasy Skybox FREE` pack).
+  * Ported `AdvancedProceduralSkybox` and integrated it with `DayNightCycle`, `DaylightSensor`, and `Assets/Editor/DayNightCycleEditor.cs` as an open-source fallback for the excluded `Fantasy Skybox FREE` pack.
   * Added `Assets/Shaders/Sky/StylizedMoon.shader` for procedural lunar phase shading.
 * **Shaders, Reflections & Performance:**
   * Upgraded `lilToon` shader to `2.4.1`.
@@ -64,5 +64,5 @@ The overarching goals of this fork are:
   * `InteractionSystemSetup.cs`, `SceneCollisionSetup.cs`, `HandAnimationPreviewBuilder.cs`, `HierarchySanitizer.cs`, `CameraLightLevelIndicator.cs`, `DollPrefabBuilder.cs`, `HandAnimationTester.cs`, and `RemoveMissingScripts.cs` / `Rinvos_MissingScriptsRemover.cs` improvements.
 * **Addressables & Analyzer Rules (`Assets/AddressableAssetsData/`, `Assets/Default.ruleset`, `.editorconfig`):**
   * Configured Unity Addressables (`AddressableAssetSettings.asset`, `Default Local Group`) and added `.editorconfig` / `Default.ruleset` to suppress non-critical Unity Project Auditor warnings (`UDR0001`–`UDR0005`).
-* **Proprietary & Dead-Code Cleanup:**
-  * Stripped dead `nTools.PrefabPainter` references (`FruitCutMinigame.cs`, `PrefabPainterSettings.cs`), removed `MagicaCloth2` hard dependencies, and expanded `.gitignore` to exclude commercial/proprietary character assets.
+* **Compatibility & Build Hygiene:**
+  * Stripped dead references to obsolete `nTools.PrefabPainter` scripts (`FruitCutMinigame.cs`, `PrefabPainterSettings.cs`), decoupled `MagicaCloth2` hard compile-time dependencies in favor of runtime detection/fallbacks, and expanded `.gitignore` to exclude local commercial/proprietary assets.
