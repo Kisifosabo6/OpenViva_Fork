@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Translates canonical Doll/Shinobu facial shape keys and expressions into
+/// Translates canonical Doll/Default facial shape keys and expressions into
 /// the target character's available blendshapes (Doll, VRoid Fcl_*, ARKit 52, or keyword fallback)
 /// without modifying the underlying .viva model or its shape keys.
 /// </summary>
@@ -34,6 +34,7 @@ public class BlendshapeTranslator : MonoBehaviour
 
     private static readonly string[] CanonicalSourceKeys =
     {
+        // 33 Canonical Doll / Default keys
         "jawDown", "platysma", "centerLip",
         "madEyebrow_r", "madEyebrow_l", "sadEyebrow_r", "sadEyebrow_l",
         "madEye_r", "madEye_l", "lowerEyelid_r", "lowerEyelid_l",
@@ -43,16 +44,33 @@ public class BlendshapeTranslator : MonoBehaviour
         "happyClosedEyelids", "happyClosedEyelid_l", "happyClosedEyelid_r",
         "cheek_l", "cheek_r", "puckerLips",
         "ANIM_EYE_RIGHT_l", "ANIM_EYE_RIGHT_r", "ANIM_EYE_UP_r", "ANIM_EYE_UP_l",
-        "showBotTeeth"
+        "showBotTeeth",
+
+        // 52 ARKit / NEB 2.0 keys (1:1 pass-through on NEB, downward fallback on Dolls/VRoid/VRC)
+        "eyeBlinkLeft", "eyeLookDownLeft", "eyeLookInLeft", "eyeLookOutLeft", "eyeLookUpLeft",
+        "eyeSquintLeft", "eyeWideLeft",
+        "eyeBlinkRight", "eyeLookDownRight", "eyeLookInRight", "eyeLookOutRight", "eyeLookUpRight",
+        "eyeSquintRight", "eyeWideRight",
+        "jawForward", "jawLeft", "jawRight", "jawOpen",
+        "mouthClose", "mouthFunnel", "mouthPucker", "mouthLeft", "mouthRight",
+        "mouthSmileLeft", "mouthSmileRight", "mouthFrownLeft", "mouthFrownRight",
+        "mouthDimpleLeft", "mouthDimpleRight", "mouthStretchLeft", "mouthStretchRight",
+        "mouthRollLower", "mouthRollUpper", "mouthShrugLower", "mouthShrugUpper",
+        "mouthPressLeft", "mouthPressRight", "mouthLowerDownLeft", "mouthLowerDownRight",
+        "mouthUpperUpLeft", "mouthUpperUpRight",
+        "browDownLeft", "browDownRight", "browInnerUp", "browOuterUpLeft", "browOuterUpRight",
+        "cheekPuff", "cheekSquintLeft", "cheekSquintRight",
+        "noseSneerLeft", "noseSneerRight", "tongueOut"
     };
 
-    private readonly List<(SkinnedMeshRenderer renderer, Dictionary<string, int> nameToIndex)> _renderers = new();
+    private readonly List<(SkinnedMeshRenderer renderer, Dictionary<string, int> nameToIndex, int meshBlendShapeCount)> _renderers = new();
     private readonly Dictionary<string, float> _sourceWeights = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, TargetMapping[]> _translationTable = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(SkinnedMeshRenderer, int), float> _accumulatedWeights = new();
 
     private SkinnedMeshRenderer _proxyRenderer;
     private SkinnedMeshRenderer _proxyOverride;
+    private SkinnedMeshRenderer _secondaryProxyOverride;
     private float _nextBlinkTime;
     private bool _isBlinking;
     private bool _blinkClosing;
@@ -73,10 +91,23 @@ public class BlendshapeTranslator : MonoBehaviour
     {
         InitializeRenderers();
         BuildTranslationTable();
+        if (_renderers.Count == 0)
+        {
+            Debug.LogWarning($"[BlendshapeTranslator] RefreshMappings on '{name}': 0 SkinnedMeshRenderers with blendshapes found!");
+        }
+        else
+        {
+            var rNames = new List<string>(_renderers.Count);
+            foreach (var r in _renderers)
+            {
+                rNames.Add($"{r.renderer.name}({r.meshBlendShapeCount})");
+            }
+            Debug.Log($"[BlendshapeTranslator] RefreshMappings on '{name}': renderers=[{string.Join(", ", rNames)}], mappedKeys={_translationTable.Count}");
+        }
     }
 
     /// <summary>
-    /// Sets a Doll/Shinobu source shape key weight (0..100).
+    /// Sets a Doll/Default source shape key weight (0..100).
     /// </summary>
     public void SetSourceWeight(string sourceKey, float weight)
     {
@@ -165,31 +196,80 @@ public class BlendshapeTranslator : MonoBehaviour
         _proxyOverride = proxy;
     }
 
+    /// <summary>
+    /// Sets a higher-priority secondary proxy (e.g. from the Face Animation Tester) whose non-zero
+    /// shape keys override the primary proxy while letting unanimated keys mix through.
+    /// </summary>
+    public void SetSecondaryProxyOverride(SkinnedMeshRenderer proxy)
+    {
+        _secondaryProxyOverride = proxy;
+    }
+
+    private float GetCombinedProxyWeight(int canonicalIndex, SkinnedMeshRenderer baseProxy)
+    {
+        float w = baseProxy != null ? baseProxy.GetBlendShapeWeight(canonicalIndex) : 0f;
+        if (_secondaryProxyOverride != null)
+        {
+            float sec = _secondaryProxyOverride.GetBlendShapeWeight(canonicalIndex);
+            if (Mathf.Abs(sec) > 0.01f) w = sec;
+        }
+        return w;
+    }
+
     public string GetActiveSourceSummary()
     {
         SkinnedMeshRenderer activeProxy = _proxyOverride != null ? _proxyOverride : _proxyRenderer;
         var parts = new List<string>();
-        if (activeProxy != null)
+        if (activeProxy != null || _secondaryProxyOverride != null)
         {
             for (int i = 0; i < CanonicalSourceKeys.Length; i++)
             {
-                float w = activeProxy.GetBlendShapeWeight(i);
-                if (w > 0.5f) parts.Add($"{CanonicalSourceKeys[i]}:{w:F0}");
+                float w = GetCombinedProxyWeight(i, activeProxy);
+                if (Mathf.Abs(w) > 0.5f) parts.Add($"{CanonicalSourceKeys[i]}:{w:F0}");
             }
         }
         foreach (var kvp in _sourceWeights)
         {
-            if (kvp.Value > 0.5f) parts.Add($"{kvp.Key}:{kvp.Value:F0}");
+            if (Mathf.Abs(kvp.Value) > 0.5f) parts.Add($"{kvp.Key}:{kvp.Value:F0}");
         }
         return parts.Count > 0 ? string.Join(", ", parts) : "None";
     }
 
     private void LateUpdate()
     {
+        if (HasRendererMeshChanged())
+        {
+            RefreshMappings();
+        }
         if (_renderers.Count == 0) return;
 
         UpdateProceduralBlink();
         ApplyTranslatedWeights();
+    }
+
+    private bool HasRendererMeshChanged()
+    {
+        if (_renderers.Count == 0)
+        {
+            foreach (var smr in GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (smr != null && smr != _proxyRenderer && smr.sharedMesh != null &&
+                    smr.sharedMesh.blendShapeCount > 0 && smr.sharedMesh.name != "BlendshapeProxyMesh")
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+        foreach (var entry in _renderers)
+        {
+            if (entry.renderer == null || entry.renderer.sharedMesh == null ||
+                entry.renderer.sharedMesh.blendShapeCount != entry.meshBlendShapeCount)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void UpdateProceduralBlink()
@@ -244,16 +324,16 @@ public class BlendshapeTranslator : MonoBehaviour
         float happySuppressR = 1f - Mathf.Clamp01(happyR / 100f);
 
         SkinnedMeshRenderer activeProxy = _proxyOverride != null ? _proxyOverride : _proxyRenderer;
-        if (activeProxy != null)
+        if (activeProxy != null || _secondaryProxyOverride != null)
         {
             for (int i = 0; i < CanonicalSourceKeys.Length; i++)
             {
                 string key = CanonicalSourceKeys[i];
-                float proxyWeight = activeProxy.GetBlendShapeWeight(i);
-                if (proxyWeight <= 0.01f) continue;
+                float proxyWeight = GetCombinedProxyWeight(i, activeProxy);
+                if (Mathf.Abs(proxyWeight) <= 0.01f) continue;
 
                 proxyWeight = ApplyEyelidSuppression(key, proxyWeight, happySuppressL, happySuppressR);
-                if (proxyWeight > 0.01f && _translationTable.TryGetValue(key, out var proxyTargets))
+                if (Mathf.Abs(proxyWeight) > 0.01f && _translationTable.TryGetValue(key, out var proxyTargets))
                 {
                     AccumulateTargets(proxyTargets, proxyWeight);
                 }
@@ -263,20 +343,22 @@ public class BlendshapeTranslator : MonoBehaviour
         foreach (var kvp in _sourceWeights)
         {
             float w = ApplyEyelidSuppression(kvp.Key, kvp.Value, happySuppressL, happySuppressR);
-            if (w > 0.01f && _translationTable.TryGetValue(kvp.Key, out var targets))
+            if (Mathf.Abs(w) > 0.01f && _translationTable.TryGetValue(kvp.Key, out var targets))
             {
                 AccumulateTargets(targets, w);
             }
         }
 
-        // Add procedural blink on top unless eyelids are already driven
+        // Add procedural blink on top unless eyelids are already driven (explicitly or via proxy Animator)
         if (_blinkWeight > 0.01f)
         {
-            if (!_sourceWeights.ContainsKey("upperEyelid_l") && happyL < 1f && _translationTable.TryGetValue("upperEyelid_l", out var blinkL))
+            bool drivenL = GetActiveSourceWeight("upperEyelid_l") >= 1f || GetActiveSourceWeight("eyeBlinkLeft") >= 1f;
+            bool drivenR = GetActiveSourceWeight("upperEyelid_r") >= 1f || GetActiveSourceWeight("eyeBlinkRight") >= 1f;
+            if (!drivenL && happyL < 1f && _translationTable.TryGetValue("upperEyelid_l", out var blinkL))
             {
                 AccumulateTargets(blinkL, _blinkWeight);
             }
-            if (!_sourceWeights.ContainsKey("upperEyelid_r") && happyR < 1f && _translationTable.TryGetValue("upperEyelid_r", out var blinkR))
+            if (!drivenR && happyR < 1f && _translationTable.TryGetValue("upperEyelid_r", out var blinkR))
             {
                 AccumulateTargets(blinkR, _blinkWeight);
             }
@@ -291,7 +373,7 @@ public class BlendshapeTranslator : MonoBehaviour
                 {
                     if (entry.nameToIndex.TryGetValue(mapped[i].targetShapeKey, out int idx))
                     {
-                        float val = _accumulatedWeights.TryGetValue((entry.renderer, idx), out float w) ? Mathf.Clamp(w, 0f, 100f) : 0f;
+                        float val = _accumulatedWeights.TryGetValue((entry.renderer, idx), out float w) ? Mathf.Clamp(w, -100f, 100f) : 0f;
                         entry.renderer.SetBlendShapeWeight(idx, val);
                     }
                 }
@@ -304,10 +386,10 @@ public class BlendshapeTranslator : MonoBehaviour
         float w = 0f;
         if (_sourceWeights.TryGetValue(key, out float explicitW)) w = Mathf.Max(w, explicitW);
         SkinnedMeshRenderer activeProxy = _proxyOverride != null ? _proxyOverride : _proxyRenderer;
-        if (activeProxy != null)
+        if (activeProxy != null || _secondaryProxyOverride != null)
         {
             int idx = Array.IndexOf(CanonicalSourceKeys, key);
-            if (idx >= 0) w = Mathf.Max(w, activeProxy.GetBlendShapeWeight(idx));
+            if (idx >= 0) w = Mathf.Max(w, GetCombinedProxyWeight(idx, activeProxy));
         }
         return w;
     }
@@ -338,7 +420,11 @@ public class BlendshapeTranslator : MonoBehaviour
                 {
                     var key = (entry.renderer, idx);
                     _accumulatedWeights.TryGetValue(key, out float current);
-                    _accumulatedWeights[key] = Mathf.Max(current, sourceWeight * t.multiplier);
+                    float candidate = sourceWeight * t.multiplier;
+                    if (Mathf.Abs(candidate) > Mathf.Abs(current))
+                    {
+                        _accumulatedWeights[key] = candidate;
+                    }
                 }
             }
         }
@@ -364,7 +450,7 @@ public class BlendshapeTranslator : MonoBehaviour
                     dict[bsName] = i;
                 }
             }
-            _renderers.Add((smr, dict));
+            _renderers.Add((smr, dict, smr.sharedMesh.blendShapeCount));
             if (debugLogBlendshapes)
             {
                 Debug.Log($"[BlendshapeTranslator] {smr.name} ({names.Count}): {string.Join(", ", names)}");
@@ -374,7 +460,7 @@ public class BlendshapeTranslator : MonoBehaviour
 
     /// <summary>
     /// Creates a hidden proxy SkinnedMeshRenderer named "body" under the Animator root
-    /// so Unity's Animator writes Shinobu/Doll blendshape curves to it for live translation.
+    /// so Unity's Animator writes Default/Doll blendshape curves to it for live translation.
     /// </summary>
     private void SetupAnimationProxy()
     {
@@ -757,5 +843,187 @@ public class BlendshapeTranslator : MonoBehaviour
         RegisterKeywordFallback("puckerLips", 0.8f, "pucker", "kiss", "mth_u", "v_ou");
         RegisterKeywordFallback("centerLip", 0.6f, "funnel", "mth_o", "v_oh");
         RegisterKeywordFallback("pupilShrink", 0.5f, "surpris", "shock", "wide");
+
+        BuildArkitTranslationTable();
+    }
+
+    private void BuildArkitTranslationTable()
+    {
+        // Direct 1:1 pass-through for NEB 2.0 / ARKit characters, with downward fallbacks to Doll, VRoid Fcl_*, VRM, and VRChat
+        RegisterFirstAvailable("eyeBlinkLeft",
+            new[] { new TargetMapping("eyeBlinkLeft", 1f) },
+            new[] { new TargetMapping("upperEyelid_l", 1f) },
+            new[] { new TargetMapping("Fcl_EYE_Close_L", 1f) },
+            new[] { new TargetMapping("Fcl_EYE_Close", 0.5f) },
+            new[] { new TargetMapping("まばたき", 0.5f) },
+            new[] { new TargetMapping("vrc.blink", 0.5f) });
+
+        RegisterFirstAvailable("eyeBlinkRight",
+            new[] { new TargetMapping("eyeBlinkRight", 1f) },
+            new[] { new TargetMapping("upperEyelid_r", 1f) },
+            new[] { new TargetMapping("Fcl_EYE_Close_R", 1f) },
+            new[] { new TargetMapping("Fcl_EYE_Close", 0.5f) },
+            new[] { new TargetMapping("まばたき", 0.5f) },
+            new[] { new TargetMapping("vrc.blink", 0.5f) });
+
+        RegisterFirstAvailable("eyeSquintLeft",
+            new[] { new TargetMapping("eyeSquintLeft", 1f) },
+            new[] { new TargetMapping("lowerEyelid_l", 0.8f) },
+            new[] { new TargetMapping("Fcl_EYE_Close_L", 0.35f) });
+
+        RegisterFirstAvailable("eyeSquintRight",
+            new[] { new TargetMapping("eyeSquintRight", 1f) },
+            new[] { new TargetMapping("lowerEyelid_r", 0.8f) },
+            new[] { new TargetMapping("Fcl_EYE_Close_R", 0.35f) });
+
+        RegisterFirstAvailable("eyeWideLeft",
+            new[] { new TargetMapping("eyeWideLeft", 1f) },
+            new[] { new TargetMapping("pupilShrink", 0.7f) },
+            new[] { new TargetMapping("Fcl_EYE_Surprised", 0.5f) });
+
+        RegisterFirstAvailable("eyeWideRight",
+            new[] { new TargetMapping("eyeWideRight", 1f) },
+            new[] { new TargetMapping("pupilShrink", 0.7f) },
+            new[] { new TargetMapping("Fcl_EYE_Surprised", 0.5f) });
+
+        RegisterFirstAvailable("eyeLookInLeft",
+            new[] { new TargetMapping("eyeLookInLeft", 1f) },
+            new[] { new TargetMapping("ANIM_EYE_RIGHT_l", 1f) });
+
+        RegisterFirstAvailable("eyeLookOutRight",
+            new[] { new TargetMapping("eyeLookOutRight", 1f) },
+            new[] { new TargetMapping("ANIM_EYE_RIGHT_r", 1f) });
+
+        RegisterFirstAvailable("eyeLookUpLeft",
+            new[] { new TargetMapping("eyeLookUpLeft", 1f) },
+            new[] { new TargetMapping("ANIM_EYE_UP_l", 1f) });
+
+        RegisterFirstAvailable("eyeLookUpRight",
+            new[] { new TargetMapping("eyeLookUpRight", 1f) },
+            new[] { new TargetMapping("ANIM_EYE_UP_r", 1f) });
+
+        RegisterFirstAvailable("jawOpen",
+            new[] { new TargetMapping("jawOpen", 1f) },
+            new[] { new TargetMapping("jawDown", 1f) },
+            new[] { new TargetMapping("Fcl_MTH_A", 1f) },
+            new[] { new TargetMapping("aa", 1f) },
+            new[] { new TargetMapping("あ", 1f) },
+            new[] { new TargetMapping("vrc.v_aa", 1f) });
+
+        RegisterFirstAvailable("mouthFunnel",
+            new[] { new TargetMapping("mouthFunnel", 1f) },
+            new[] { new TargetMapping("centerLip", 1f) },
+            new[] { new TargetMapping("Fcl_MTH_O", 1f) },
+            new[] { new TargetMapping("oh", 1f) },
+            new[] { new TargetMapping("お", 1f) },
+            new[] { new TargetMapping("vrc.v_oh", 1f) });
+
+        RegisterFirstAvailable("mouthPucker",
+            new[] { new TargetMapping("mouthPucker", 1f) },
+            new[] { new TargetMapping("puckerLips", 1f) },
+            new[] { new TargetMapping("Fcl_MTH_U", 1f) },
+            new[] { new TargetMapping("ou", 1f) },
+            new[] { new TargetMapping("う", 1f) },
+            new[] { new TargetMapping("vrc.v_ou", 1f) });
+
+        RegisterFirstAvailable("mouthSmileLeft",
+            new[] { new TargetMapping("mouthSmileLeft", 1f) },
+            new[] { new TargetMapping("smile_l", 1f) },
+            new[] { new TargetMapping("Fcl_MTH_Fun", 0.5f) },
+            new[] { new TargetMapping("Fun", 0.5f) });
+
+        RegisterFirstAvailable("mouthSmileRight",
+            new[] { new TargetMapping("mouthSmileRight", 1f) },
+            new[] { new TargetMapping("smile_r", 1f) },
+            new[] { new TargetMapping("Fcl_MTH_Fun", 0.5f) },
+            new[] { new TargetMapping("Fun", 0.5f) });
+
+        RegisterFirstAvailable("mouthFrownLeft",
+            new[] { new TargetMapping("mouthFrownLeft", 1f) },
+            new[] { new TargetMapping("frown_l", 1f) },
+            new[] { new TargetMapping("Fcl_MTH_Sorrow", 0.5f) },
+            new[] { new TargetMapping("Sorrow", 0.5f) });
+
+        RegisterFirstAvailable("mouthFrownRight",
+            new[] { new TargetMapping("mouthFrownRight", 1f) },
+            new[] { new TargetMapping("frown_r", 1f) },
+            new[] { new TargetMapping("Fcl_MTH_Sorrow", 0.5f) },
+            new[] { new TargetMapping("Sorrow", 0.5f) });
+
+        RegisterFirstAvailable("mouthUpperUpLeft",
+            new[] { new TargetMapping("mouthUpperUpLeft", 1f) },
+            new[] { new TargetMapping("upperLip_l", 1f) });
+
+        RegisterFirstAvailable("mouthUpperUpRight",
+            new[] { new TargetMapping("mouthUpperUpRight", 1f) },
+            new[] { new TargetMapping("upperLip_r", 1f) });
+
+        RegisterFirstAvailable("mouthLowerDownLeft",
+            new[] { new TargetMapping("mouthLowerDownLeft", 1f) },
+            new[] { new TargetMapping("lowerLip_l", 1f) });
+
+        RegisterFirstAvailable("mouthLowerDownRight",
+            new[] { new TargetMapping("mouthLowerDownRight", 1f) },
+            new[] { new TargetMapping("lowerLip_r", 1f) });
+
+        RegisterFirstAvailable("browDownLeft",
+            new[] { new TargetMapping("browDownLeft", 1f) },
+            new[] { new TargetMapping("madEyebrow_l", 1f) },
+            new[] { new TargetMapping("Fcl_BRW_Angry", 0.5f) },
+            new[] { new TargetMapping("Angry", 0.5f) });
+
+        RegisterFirstAvailable("browDownRight",
+            new[] { new TargetMapping("browDownRight", 1f) },
+            new[] { new TargetMapping("madEyebrow_r", 1f) },
+            new[] { new TargetMapping("Fcl_BRW_Angry", 0.5f) },
+            new[] { new TargetMapping("Angry", 0.5f) });
+
+        RegisterFirstAvailable("browInnerUp",
+            new[] { new TargetMapping("browInnerUp", 1f) },
+            new[] { new TargetMapping("sadEyebrow_l", 0.7f), new TargetMapping("sadEyebrow_r", 0.7f) },
+            new[] { new TargetMapping("Fcl_BRW_Sorrow", 0.8f) },
+            new[] { new TargetMapping("Sorrow", 0.7f) });
+
+        RegisterFirstAvailable("browOuterUpLeft",
+            new[] { new TargetMapping("browOuterUpLeft", 1f) },
+            new[] { new TargetMapping("sadEyebrow_l", 0.5f) },
+            new[] { new TargetMapping("Fcl_BRW_Surprised", 0.5f) });
+
+        RegisterFirstAvailable("browOuterUpRight",
+            new[] { new TargetMapping("browOuterUpRight", 1f) },
+            new[] { new TargetMapping("sadEyebrow_r", 0.5f) },
+            new[] { new TargetMapping("Fcl_BRW_Surprised", 0.5f) });
+
+        RegisterFirstAvailable("cheekPuff",
+            new[] { new TargetMapping("cheekPuff", 1f) },
+            new[] { new TargetMapping("cheek_l", 0.8f), new TargetMapping("cheek_r", 0.8f) });
+
+        RegisterFirstAvailable("cheekSquintLeft",
+            new[] { new TargetMapping("cheekSquintLeft", 1f) },
+            new[] { new TargetMapping("cheek_l", 0.6f) },
+            new[] { new TargetMapping("happyClosedEyelid_l", 0.5f) });
+
+        RegisterFirstAvailable("cheekSquintRight",
+            new[] { new TargetMapping("cheekSquintRight", 1f) },
+            new[] { new TargetMapping("cheek_r", 0.6f) },
+            new[] { new TargetMapping("happyClosedEyelid_r", 0.5f) });
+
+        // Remaining ARKit keys: register 1:1 pass-through when present on NEB 2.0 / ARKit meshes
+        string[] directArkitRemainder =
+        {
+            "eyeLookDownLeft", "eyeLookOutLeft", "eyeLookDownRight", "eyeLookInRight",
+            "jawForward", "jawLeft", "jawRight", "mouthClose", "mouthLeft", "mouthRight",
+            "mouthDimpleLeft", "mouthDimpleRight", "mouthStretchLeft", "mouthStretchRight",
+            "mouthRollLower", "mouthRollUpper", "mouthShrugLower", "mouthShrugUpper",
+            "mouthPressLeft", "mouthPressRight", "noseSneerLeft", "noseSneerRight", "tongueOut"
+        };
+        for (int i = 0; i < directArkitRemainder.Length; i++)
+        {
+            string key = directArkitRemainder[i];
+            if (HasShapeKey(key))
+            {
+                _translationTable[key] = new[] { new TargetMapping(key, 1f) };
+            }
+        }
     }
 }

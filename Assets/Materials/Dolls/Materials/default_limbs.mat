@@ -31,15 +31,17 @@ Material:
     m_Floats:
     - _Dirt: 0
     - _NeckBlendStrength: 0
-    - _OutSizeMax: 0.001
-    - _OutSizeMin: 0.001
+    - _OutSizeMax: 0.0025
+    - _OutSizeMin: 0.0012
+    - _ShadowFeather: 0.04
+    - _ShadowThreshold: 0.52
     m_Colors:
     - _FingerNailColor: {r: 1, g: 1, b: 1, a: 1}
-    - _NeckColor: {r: 1, g: 0.86, b: 0.82, a: 1}
-    - _OutlineColor: {r: 0, g: 0, b: 0, a: 1}
+    - _NeckColor: {r: 1, g: 0.9, b: 0.87, a: 1}
+    - _OutlineColor: {r: 0.2, g: 0.12, b: 0.12, a: 1}
     - _PhotoDataColor: {r: 0, g: 1, b: 0, a: 1}
     - _SkinColor: {r: 1, g: 0.9, b: 0.87, a: 1}
-    - _SkinShadeColor: {r: 0.95, g: 0.8, b: 0.77, a: 1}
+    - _SkinShadeColor: {r: 0.82, g: 0.62, b: 0.6, a: 1}
     - _ToeNailColor: {r: 1, g: 1, b: 1, a: 1}
     - _ToonProximityAmbience: {r: 0, g: 0, b: 0, a: 1}
   m_BuildTextureStacks: []

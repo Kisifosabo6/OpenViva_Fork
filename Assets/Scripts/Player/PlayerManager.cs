@@ -1,8 +1,12 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit.Inputs.Haptics;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
+using UnityEngine.XR.Interaction.Toolkit.UI;
 
 // Class that manages the player
 [RequireComponent(typeof(Player))]
@@ -41,6 +45,81 @@ public class PlayerManager : MonoBehaviour
         else
         {
             Destroy(this);
+            return;
+        }
+
+        ResolveVRInteractors();
+        if (GetComponent<VRLaserController>() == null)
+        {
+            gameObject.AddComponent<VRLaserController>();
+        }
+    }
+
+    public void ResolveVRInteractors()
+    {
+        if (VRLeftInteractor != null && VRRightInteractor != null) return;
+
+        var interactors = GetComponentsInChildren<NearFarInteractor>(true);
+        foreach (var interactor in interactors)
+        {
+            if (interactor == null) continue;
+            string hierarchyName = interactor.name + " " + (interactor.transform.parent != null ? interactor.transform.parent.name : string.Empty);
+            if (VRLeftInteractor == null && hierarchyName.IndexOf("Left", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                VRLeftInteractor = interactor;
+            }
+            else if (VRRightInteractor == null && hierarchyName.IndexOf("Right", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                VRRightInteractor = interactor;
+            }
+        }
+    }
+
+    public static void EnsureEventSystemInputModule()
+    {
+        var es = EventSystem.current != null ? EventSystem.current : FindFirstObjectByType<EventSystem>();
+        if (es == null) return;
+        EventSystem.current = es;
+
+        var ism = es.GetComponent<InputSystemUIInputModule>();
+        var xrm = es.GetComponent<XRUIInputModule>();
+        var sim = es.GetComponent<StandaloneInputModule>();
+
+        if (sim != null && sim.enabled)
+        {
+            sim.enabled = false;
+        }
+
+        if (Globals.isDesktopMode)
+        {
+            if (ism == null) ism = es.gameObject.AddComponent<InputSystemUIInputModule>();
+            if (!ism.enabled) ism.enabled = true;
+            if (xrm != null && xrm.enabled) xrm.enabled = false;
+        }
+        else
+        {
+            if (xrm == null) xrm = es.gameObject.AddComponent<XRUIInputModule>();
+            if (!xrm.enabled) xrm.enabled = true;
+            if (ism != null && ism.enabled) ism.enabled = false;
+        }
+    }
+
+    public static void EnsureVRCanvasAndInputModule(GameObject canvasRoot)
+    {
+        EnsureEventSystemInputModule();
+
+        if (canvasRoot == null || Globals.isDesktopMode) return;
+
+        foreach (var canvas in canvasRoot.GetComponentsInChildren<Canvas>(true))
+        {
+            if (canvas.renderMode == RenderMode.WorldSpace &&
+                canvas.GetComponent<TrackedDeviceGraphicRaycaster>() == null)
+            {
+                var trackedRaycaster = canvas.gameObject.AddComponent<TrackedDeviceGraphicRaycaster>();
+                trackedRaycaster.ignoreReversedGraphics = false;
+                trackedRaycaster.checkFor2DOcclusion = false;
+                trackedRaycaster.checkFor3DOcclusion = false;
+            }
         }
     }
 

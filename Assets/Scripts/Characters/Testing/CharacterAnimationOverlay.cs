@@ -9,13 +9,14 @@ using Viva.Interaction;
 
 /// <summary>
 /// Lightweight, self-contained OnGUI overlay for previewing any AnimationClip
-/// from Resources/Animations/shinobu/BUILD/blender_exports on Ragdoll, .viva,
+/// from Assets/Materials/Dolls/Animations (with Resources fallback) on Ragdoll, .viva,
 /// and Steganograph (DollInstance) characters.
 /// Toggle visibility with F8 (enabled via OpenViva > Dev > Animation Tester).
 /// </summary>
 public class CharacterAnimationOverlay : MonoBehaviour
 {
-    private const string CLIPS_RESOURCE_PATH = "Animations/shinobu/BUILD/blender_exports";
+    private const string CLIPS_ASSET_FOLDER = "Assets/Materials/Dolls/Animations";
+    private const string CLIPS_RESOURCE_PATH = "Animations/default/BUILD/blender_exports";
 
     private sealed class TargetEntry
     {
@@ -23,23 +24,36 @@ public class CharacterAnimationOverlay : MonoBehaviour
         public string displayName;
     }
 
+    private sealed class ClipEntry
+    {
+        public AnimationClip clip;
+        public string folder;
+    }
+
     [Header("Overlay Settings")]
     public bool showOverlay = true;
+    public bool isSecondaryFaceTester = false;
     public Key toggleKey = Key.F8;
 
-    private AnimationClip[] _allClips = Array.Empty<AnimationClip>();
+    private ClipEntry[] _allClips = Array.Empty<ClipEntry>();
     private readonly List<AnimationClip> _filteredClips = new();
+    private readonly List<string> _folderOptions = new();
     private readonly List<TargetEntry> _characterTargets = new();
     private string _searchFilter = string.Empty;
+    private int _selectedFolderIndex = 0; // 0 = All, 1 = Root Only (if subfolders exist), 2+ = Subfolder
     private bool _dropdownOpen = false;
     private bool _targetDropdownOpen = false;
+    private bool _folderDropdownOpen = false;
     private Vector2 _scrollPos;
     private Vector2 _targetScrollPos;
+    private Vector2 _folderScrollPos;
+    private Vector2 _faceKeysScrollPos;
     private int _selectedClipIndex = -1;
 
     private bool _isolateFace = false;
     private bool _freezeHead = false;
     private bool _isPaused = false;
+    private float _playbackSpeed = 1f;
 
     private Animator _targetAnimator;
     private BlendshapeTranslator _targetTranslator;
@@ -47,6 +61,8 @@ public class CharacterAnimationOverlay : MonoBehaviour
     private bool _aiOverridesActive;
     private bool _savedHeadTracking;
     private bool _savedBlinking;
+    private bool _savedTranslatorBlinking;
+    private bool _translatorOverrideActive;
     private CharacterInteractable _lastSceneSelection;
     private AnimationClip _selectedClip;
     private string _activeClipName = "Default (Idle)";
@@ -64,8 +80,33 @@ public class CharacterAnimationOverlay : MonoBehaviour
     private Quaternion _frozenNeckLocalRot;
     private bool _hasFrozenPose;
 
+    public void ConfigureAsSecondaryFaceTester()
+    {
+        isSecondaryFaceTester = true;
+        toggleKey = Key.F9;
+        _isolateFace = true;
+    }
+
+    private void ApplyTranslatorProxyOverride(SkinnedMeshRenderer proxy)
+    {
+        if (_targetTranslator == null) return;
+        if (isSecondaryFaceTester)
+        {
+            _targetTranslator.SetSecondaryProxyOverride(proxy);
+        }
+        else
+        {
+            _targetTranslator.SetProxyOverride(proxy);
+        }
+    }
+
     private void Awake()
     {
+        if (isSecondaryFaceTester)
+        {
+            _isolateFace = true;
+            if (toggleKey == Key.F8) toggleKey = Key.F9;
+        }
         LoadClips();
         RefreshCharacterList();
     }
@@ -74,10 +115,7 @@ public class CharacterAnimationOverlay : MonoBehaviour
     {
         RestoreCharacterAIOverrides();
         DestroyPlayableGraph();
-        if (_targetTranslator != null)
-        {
-            _targetTranslator.SetProxyOverride(null);
-        }
+        ApplyTranslatorProxyOverride(null);
         if (_isolatedProxyRoot != null)
         {
             Destroy(_isolatedProxyRoot);
@@ -90,8 +128,6 @@ public class CharacterAnimationOverlay : MonoBehaviour
         {
             showOverlay = !showOverlay;
         }
-
-        if (!showOverlay) return;
 
         bool canIsolateFace = _isolateFace && _targetTranslator != null;
         if (!canIsolateFace && _playableGraph.IsValid() && _selectedClip != null && !_isPaused)
@@ -109,7 +145,7 @@ public class CharacterAnimationOverlay : MonoBehaviour
             {
                 if (!_isPaused && _selectedClip.length > 0.001f)
                 {
-                    _isolatedSampleTime = (_isolatedSampleTime + Time.deltaTime) % _selectedClip.length;
+                    _isolatedSampleTime = (_isolatedSampleTime + Time.deltaTime * _playbackSpeed) % _selectedClip.length;
                 }
             }
             else if (_playableGraph.IsValid() && _selectedClip.length > 0.001f)
@@ -118,11 +154,11 @@ public class CharacterAnimationOverlay : MonoBehaviour
             }
 
             _selectedClip.SampleAnimation(_isolatedProxyRoot, _isolatedSampleTime);
-            _targetTranslator.SetProxyOverride(_isolatedProxyRenderer);
+            ApplyTranslatorProxyOverride(_isolatedProxyRenderer);
         }
         else if (_targetTranslator != null)
         {
-            _targetTranslator.SetProxyOverride(null);
+            ApplyTranslatorProxyOverride(null);
         }
     }
 
@@ -155,6 +191,16 @@ public class CharacterAnimationOverlay : MonoBehaviour
         _isolatedProxyRenderer = BlendshapeTranslator.CreateProxyRenderer(_isolatedProxyRoot.transform);
     }
 
+    private void ResetIsolatedProxyWeights()
+    {
+        if (_isolatedProxyRenderer == null || _isolatedProxyRenderer.sharedMesh == null) return;
+        int count = _isolatedProxyRenderer.sharedMesh.blendShapeCount;
+        for (int i = 0; i < count; i++)
+        {
+            _isolatedProxyRenderer.SetBlendShapeWeight(i, 0f);
+        }
+    }
+
     private void DestroyPlayableGraph()
     {
         if (_playableGraph.IsValid())
@@ -165,21 +211,68 @@ public class CharacterAnimationOverlay : MonoBehaviour
 
     private void LoadClips()
     {
-        AnimationClip[] loaded = Resources.LoadAll<AnimationClip>(CLIPS_RESOURCE_PATH);
-        var list = new List<AnimationClip>(loaded.Length);
+        var list = new List<ClipEntry>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        var subfolders = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        for (int i = 0; i < loaded.Length; i++)
+#if UNITY_EDITOR
+        if (UnityEditor.AssetDatabase.IsValidFolder(CLIPS_ASSET_FOLDER))
         {
-            AnimationClip clip = loaded[i];
-            if (clip == null || clip.name.StartsWith("__preview__", StringComparison.OrdinalIgnoreCase)) continue;
-            if (seen.Add(clip.name))
+            string[] guids = UnityEditor.AssetDatabase.FindAssets("t:AnimationClip", new[] { CLIPS_ASSET_FOLDER });
+            string prefix = CLIPS_ASSET_FOLDER.TrimEnd('/') + "/";
+            for (int i = 0; i < guids.Length; i++)
             {
-                list.Add(clip);
+                string path = UnityEditor.AssetDatabase.GUIDToAssetPath(guids[i]);
+                AnimationClip clip = UnityEditor.AssetDatabase.LoadAssetAtPath<AnimationClip>(path);
+                if (clip == null || clip.name.StartsWith("__preview__", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!seen.Add(path)) continue;
+
+                string folder = string.Empty;
+                if (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    string rel = path.Substring(prefix.Length);
+                    int slash = rel.LastIndexOf('/');
+                    if (slash > 0)
+                    {
+                        folder = rel.Substring(0, slash);
+                        subfolders.Add(folder);
+                    }
+                }
+                list.Add(new ClipEntry { clip = clip, folder = folder });
+            }
+        }
+#endif
+
+        if (list.Count == 0)
+        {
+            AnimationClip[] loaded = Resources.LoadAll<AnimationClip>(CLIPS_RESOURCE_PATH);
+            for (int i = 0; i < loaded.Length; i++)
+            {
+                AnimationClip clip = loaded[i];
+                if (clip == null || clip.name.StartsWith("__preview__", StringComparison.OrdinalIgnoreCase)) continue;
+                if (seen.Add(clip.name))
+                {
+                    list.Add(new ClipEntry { clip = clip, folder = string.Empty });
+                }
             }
         }
 
-        list.Sort((a, b) => string.Compare(a.name, b.name, StringComparison.OrdinalIgnoreCase));
+        _folderOptions.Clear();
+        if (subfolders.Count > 0)
+        {
+            _folderOptions.Add("All Folders");
+            _folderOptions.Add("Root Only");
+            foreach (string sf in subfolders)
+            {
+                _folderOptions.Add(sf);
+            }
+        }
+        if (_selectedFolderIndex >= _folderOptions.Count)
+        {
+            _selectedFolderIndex = 0;
+        }
+
+        list.Sort((a, b) => string.Compare(a.clip.name, b.clip.name, StringComparison.OrdinalIgnoreCase));
         _allClips = list.ToArray();
         ApplyFilter();
     }
@@ -188,11 +281,22 @@ public class CharacterAnimationOverlay : MonoBehaviour
     {
         _filteredClips.Clear();
         string q = _searchFilter?.Trim() ?? string.Empty;
+        bool hasFolders = _folderOptions.Count > 0;
+        string selectedFolder = (hasFolders && _selectedFolderIndex >= 2 && _selectedFolderIndex < _folderOptions.Count)
+            ? _folderOptions[_selectedFolderIndex]
+            : null;
+
         for (int i = 0; i < _allClips.Length; i++)
         {
-            if (string.IsNullOrEmpty(q) || _allClips[i].name.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0)
+            ClipEntry entry = _allClips[i];
+            if (hasFolders)
             {
-                _filteredClips.Add(_allClips[i]);
+                if (_selectedFolderIndex == 1 && !string.IsNullOrEmpty(entry.folder)) continue;
+                if (selectedFolder != null && !string.Equals(entry.folder, selectedFolder, StringComparison.OrdinalIgnoreCase)) continue;
+            }
+            if (string.IsNullOrEmpty(q) || entry.clip.name.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                _filteredClips.Add(entry.clip);
             }
         }
     }
@@ -287,12 +391,20 @@ public class CharacterAnimationOverlay : MonoBehaviour
 
     private void ApplyCharacterAIOverrides()
     {
-        if (_targetAI == null || _aiOverridesActive) return;
-        _savedHeadTracking = _targetAI.enableHeadTracking;
-        _savedBlinking = _targetAI.enableBlinking;
-        _targetAI.enableHeadTracking = false;
-        _targetAI.enableBlinking = false;
-        _aiOverridesActive = true;
+        if (_targetAI != null && !_aiOverridesActive)
+        {
+            _savedHeadTracking = _targetAI.enableHeadTracking;
+            _savedBlinking = _targetAI.enableBlinking;
+            _targetAI.enableHeadTracking = false;
+            _targetAI.enableBlinking = false;
+            _aiOverridesActive = true;
+        }
+        if (_targetTranslator != null && !_translatorOverrideActive)
+        {
+            _savedTranslatorBlinking = _targetTranslator.enableBlinking;
+            _targetTranslator.enableBlinking = false;
+            _translatorOverrideActive = true;
+        }
     }
 
     private void RestoreCharacterAIOverrides()
@@ -303,6 +415,12 @@ public class CharacterAnimationOverlay : MonoBehaviour
             _targetAI.enableBlinking = _savedBlinking;
         }
         _aiOverridesActive = false;
+
+        if (_targetTranslator != null && _translatorOverrideActive)
+        {
+            _targetTranslator.enableBlinking = _savedTranslatorBlinking;
+        }
+        _translatorOverrideActive = false;
     }
 
     public void SetTargetAnimator(Animator anim)
@@ -311,7 +429,7 @@ public class CharacterAnimationOverlay : MonoBehaviour
 
         RestoreCharacterAIOverrides();
         DestroyPlayableGraph();
-        if (_targetTranslator != null) _targetTranslator.SetProxyOverride(null);
+        ApplyTranslatorProxyOverride(null);
 
         _targetAnimator = anim;
         _targetAI = anim.GetComponentInParent<CharacterAI>() ?? anim.GetComponentInChildren<CharacterAI>(true);
@@ -328,6 +446,7 @@ public class CharacterAnimationOverlay : MonoBehaviour
         _selectedClipIndex = -1;
         _isPaused = false;
         _activeClipName = "Default (Idle)";
+        ResetIsolatedProxyWeights();
     }
 
     private void PlaySelectedClip(AnimationClip clip)
@@ -338,11 +457,20 @@ public class CharacterAnimationOverlay : MonoBehaviour
         _selectedClip = clip;
         _isolatedSampleTime = 0f;
         _activeClipName = clip.name;
+        ResetIsolatedProxyWeights();
+        if (_targetTranslator != null)
+        {
+            _targetTranslator.RefreshMappings();
+            _targetTranslator.ClearSourceWeights();
+        }
         ApplyCharacterAIOverrides();
 
         if (_isolateFace && _targetTranslator != null)
         {
-            RestoreDefaultBodyClip(anim);
+            if (!isSecondaryFaceTester)
+            {
+                RestoreDefaultBodyClip(anim);
+            }
             return;
         }
 
@@ -357,7 +485,7 @@ public class CharacterAnimationOverlay : MonoBehaviour
         _clipPlayable = AnimationPlayableUtilities.PlayClip(anim, clip, out _playableGraph);
         if (_playableGraph.IsValid())
         {
-            _playableGraph.GetRootPlayable(0).SetSpeed(_isPaused ? 0d : 1d);
+            _playableGraph.GetRootPlayable(0).SetSpeed(_isPaused ? 0d : _playbackSpeed);
         }
     }
 
@@ -366,7 +494,20 @@ public class CharacterAnimationOverlay : MonoBehaviour
         DestroyPlayableGraph();
         if (anim != null)
         {
-            anim.speed = _isPaused ? 0f : 1f;
+            anim.speed = _isPaused ? 0f : _playbackSpeed;
+        }
+    }
+
+    private void ApplyPlaybackSpeed()
+    {
+        float effective = _isPaused ? 0f : _playbackSpeed;
+        if (_playableGraph.IsValid())
+        {
+            _playableGraph.GetRootPlayable(0).SetSpeed(effective);
+        }
+        else if (_targetAnimator != null && !(isSecondaryFaceTester && _isolateFace))
+        {
+            _targetAnimator.speed = effective;
         }
     }
 
@@ -378,13 +519,14 @@ public class CharacterAnimationOverlay : MonoBehaviour
         _selectedClipIndex = -1;
         _isPaused = false;
         _activeClipName = "Default (Idle)";
+        ResetIsolatedProxyWeights();
 
         if (_targetTranslator != null)
         {
-            _targetTranslator.SetProxyOverride(null);
+            ApplyTranslatorProxyOverride(null);
             _targetTranslator.ClearSourceWeights();
         }
-        if (anim != null)
+        if (anim != null && !(isSecondaryFaceTester && _isolateFace))
         {
             RestoreDefaultBodyClip(anim);
         }
@@ -394,7 +536,13 @@ public class CharacterAnimationOverlay : MonoBehaviour
     {
         if (!showOverlay)
         {
-            if (GUI.Button(new Rect(12, 12, 130, 26), $"Animations ({toggleKey})"))
+            Rect btnRect = isSecondaryFaceTester
+                ? new Rect(148, 12, 135, 26)
+                : new Rect(12, 12, 130, 26);
+            string btnText = isSecondaryFaceTester
+                ? $"Face Anim ({toggleKey})"
+                : $"Animations ({toggleKey})";
+            if (GUI.Button(btnRect, btnText))
             {
                 showOverlay = true;
             }
@@ -402,14 +550,21 @@ public class CharacterAnimationOverlay : MonoBehaviour
         }
 
         float width = 390f;
-        float height = (_dropdownOpen || _targetDropdownOpen) ? 520f : 255f;
-        Rect panelRect = new Rect(12, 12, width, height);
+        float baseHeight = _folderOptions.Count > 0 ? 350f : 322f;
+        float height = (_dropdownOpen || _targetDropdownOpen || _folderDropdownOpen) ? 590f : baseHeight;
+        float panelX = isSecondaryFaceTester
+            ? Mathf.Max(12f, Mathf.Min(410f, Screen.width - width - 12f))
+            : 12f;
+        Rect panelRect = new Rect(panelX, 12, width, height);
 
         GUI.Box(panelRect, string.Empty);
         GUILayout.BeginArea(new Rect(panelRect.x + 8, panelRect.y + 6, panelRect.width - 16, panelRect.height - 12));
 
         GUILayout.BeginHorizontal();
-        GUILayout.Label($"<b>Character Animations</b> ({_allClips.Length})", new GUIStyle(GUI.skin.label) { richText = true });
+        string headerTitle = isSecondaryFaceTester
+            ? $"<b>Face Animations (Priority 2)</b> ({_allClips.Length})"
+            : $"<b>Character Animations</b> ({_allClips.Length})";
+        GUILayout.Label(headerTitle, new GUIStyle(GUI.skin.label) { richText = true });
         if (GUILayout.Button($"Hide ({toggleKey})", GUILayout.Width(75)))
         {
             showOverlay = false;
@@ -427,6 +582,7 @@ public class CharacterAnimationOverlay : MonoBehaviour
             if (_targetDropdownOpen)
             {
                 _dropdownOpen = false;
+                _folderDropdownOpen = false;
                 RefreshCharacterList();
             }
         }
@@ -486,7 +642,9 @@ public class CharacterAnimationOverlay : MonoBehaviour
         _freezeHead = GUILayout.Toggle(_freezeHead, " Freeze Head & Neck Rotation");
 
         string activeFace = _targetTranslator != null ? _targetTranslator.GetActiveSourceSummary() : "No Translator";
-        GUILayout.Label($"Face Keys: {activeFace}");
+        _faceKeysScrollPos = GUILayout.BeginScrollView(_faceKeysScrollPos, GUI.skin.box, GUILayout.Height(46));
+        GUILayout.Label($"Face Keys: {activeFace}", new GUIStyle(GUI.skin.label) { wordWrap = true });
+        GUILayout.EndScrollView();
 
         GUILayout.BeginHorizontal();
         GUI.enabled = _targetTranslator != null;
@@ -499,6 +657,43 @@ public class CharacterAnimationOverlay : MonoBehaviour
         GUI.enabled = true;
         GUILayout.EndHorizontal();
 
+        if (_folderOptions.Count > 0)
+        {
+            string folderLabel = _folderOptions[_selectedFolderIndex];
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Folder:", GUILayout.Width(48));
+            if (GUILayout.Button((_folderDropdownOpen ? "▲ " : "▼ ") + folderLabel, GUILayout.ExpandWidth(true)))
+            {
+                _folderDropdownOpen = !_folderDropdownOpen;
+                if (_folderDropdownOpen)
+                {
+                    _dropdownOpen = false;
+                    _targetDropdownOpen = false;
+                }
+            }
+            GUILayout.EndHorizontal();
+
+            if (_folderDropdownOpen)
+            {
+                _folderScrollPos = GUILayout.BeginScrollView(_folderScrollPos, GUI.skin.box, GUILayout.Height(110));
+                for (int i = 0; i < _folderOptions.Count; i++)
+                {
+                    bool isCurrentFolder = i == _selectedFolderIndex;
+                    if (isCurrentFolder) GUI.backgroundColor = new Color(0.45f, 0.75f, 1f, 1f);
+                    if (GUILayout.Button(_folderOptions[i], GUILayout.Height(22)))
+                    {
+                        _selectedFolderIndex = i;
+                        _selectedClipIndex = -1;
+                        ApplyFilter();
+                        _folderDropdownOpen = false;
+                        _dropdownOpen = true;
+                    }
+                    GUI.backgroundColor = Color.white;
+                }
+                GUILayout.EndScrollView();
+            }
+        }
+
         GUILayout.BeginHorizontal();
         string nextFilter = GUILayout.TextField(_searchFilter, GUILayout.ExpandWidth(true));
         if (nextFilter != _searchFilter)
@@ -507,11 +702,16 @@ public class CharacterAnimationOverlay : MonoBehaviour
             ApplyFilter();
             _dropdownOpen = true;
             _targetDropdownOpen = false;
+            _folderDropdownOpen = false;
         }
         if (GUILayout.Button(_dropdownOpen ? "▲ Close" : "▼ Select", GUILayout.Width(80)))
         {
             _dropdownOpen = !_dropdownOpen;
-            if (_dropdownOpen) _targetDropdownOpen = false;
+            if (_dropdownOpen)
+            {
+                _targetDropdownOpen = false;
+                _folderDropdownOpen = false;
+            }
         }
         GUILayout.EndHorizontal();
 
@@ -524,16 +724,22 @@ public class CharacterAnimationOverlay : MonoBehaviour
         if (GUILayout.Button(_isPaused ? "Resume" : "Pause"))
         {
             _isPaused = !_isPaused;
-            if (_playableGraph.IsValid())
-            {
-                _playableGraph.GetRootPlayable(0).SetSpeed(_isPaused ? 0d : 1d);
-            }
-            else if (target != null)
-            {
-                target.speed = _isPaused ? 0f : 1f;
-            }
+            ApplyPlaybackSpeed();
         }
         GUI.enabled = true;
+        GUILayout.EndHorizontal();
+
+        GUILayout.BeginHorizontal();
+        GUILayout.Label($"Speed: {_playbackSpeed:0.00}x", GUILayout.Width(86));
+        float nextSpeed = GUILayout.HorizontalSlider(_playbackSpeed, 0.1f, 4.0f);
+        if (Mathf.Abs(nextSpeed - _playbackSpeed) > 0.001f)
+        {
+            _playbackSpeed = Mathf.Round(nextSpeed * 20f) / 20f;
+            ApplyPlaybackSpeed();
+        }
+        if (GUILayout.Button("1x", GUILayout.Width(28))) { _playbackSpeed = 1f; ApplyPlaybackSpeed(); }
+        if (GUILayout.Button("2x", GUILayout.Width(28))) { _playbackSpeed = 2f; ApplyPlaybackSpeed(); }
+        if (GUILayout.Button("3x", GUILayout.Width(28))) { _playbackSpeed = 3f; ApplyPlaybackSpeed(); }
         GUILayout.EndHorizontal();
 
         if (_dropdownOpen)

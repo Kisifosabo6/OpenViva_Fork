@@ -57,6 +57,7 @@ namespace Viva.Dolls
         private string selectedCardFileName;
         private Coroutine activeCoroutine;
         private Coroutine loadingCycleCoroutine;
+        private Coroutine closeFinalizeCoroutine;
         private bool isMenuOpen = false;
         private bool closedWhileInside = false;
 
@@ -91,6 +92,12 @@ namespace Viva.Dolls
                 CharacterSelectionManager.Instance.OnCharacterDeselected -= HandleDollDeselected;
             }
             if (isMenuOpen) CloseMenu();
+            if (closeFinalizeCoroutine != null)
+            {
+                StopCoroutine(closeFinalizeCoroutine);
+                closeFinalizeCoroutine = null;
+                if (!Globals.isMenuOpen) Globals.allowMenuOpen = true;
+            }
         }
 
         private void WireButtons()
@@ -177,6 +184,9 @@ namespace Viva.Dolls
                 if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
                 {
                     CloseMenu();
+#if UNITY_EDITOR
+                    PlayerKB_GrabController.NotifyEscapeMenuClosed();
+#endif
                 }
             }
         }
@@ -193,6 +203,12 @@ namespace Viva.Dolls
         public void OpenMenu()
         {
             if (isMenuOpen || Globals.isMenuOpen) return;
+
+            if (closeFinalizeCoroutine != null)
+            {
+                StopCoroutine(closeFinalizeCoroutine);
+                closeFinalizeCoroutine = null;
+            }
 
             isMenuOpen = true;
             Globals.isMenuOpen = true;
@@ -212,12 +228,6 @@ namespace Viva.Dolls
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
 
-            if (!Globals.isDesktopMode && PlayerManager.Instance != null)
-            {
-                if (PlayerManager.Instance.VRLeftInteractor != null) PlayerManager.Instance.VRLeftInteractor.enableFarCasting = true;
-                if (PlayerManager.Instance.VRRightInteractor != null) PlayerManager.Instance.VRRightInteractor.enableFarCasting = true;
-            }
-
             dollCardBrowser.Initialize(this, true, OnSelectDollCard);
             skinCardBrowser.Initialize(this, false, null);
 
@@ -235,7 +245,6 @@ namespace Viva.Dolls
             {
                 closedWhileInside = true;
                 Globals.isMenuOpen = false;
-                Globals.allowMenuOpen = true;
             }
 
             if (activeCoroutine != null)
@@ -266,11 +275,36 @@ namespace Viva.Dolls
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;
             }
-            else if (PlayerManager.Instance != null)
+
+            if (gameObject.activeInHierarchy)
             {
-                if (PlayerManager.Instance.VRLeftInteractor != null) PlayerManager.Instance.VRLeftInteractor.enableFarCasting = false;
-                if (PlayerManager.Instance.VRRightInteractor != null) PlayerManager.Instance.VRRightInteractor.enableFarCasting = false;
+                if (closeFinalizeCoroutine != null) StopCoroutine(closeFinalizeCoroutine);
+                closeFinalizeCoroutine = StartCoroutine(FinalizeCloseRoutine());
             }
+            else
+            {
+                Globals.allowMenuOpen = true;
+            }
+        }
+
+        private IEnumerator FinalizeCloseRoutine()
+        {
+            // Wait past the current frame and FixedUpdate so the ESC press that closed this
+            // menu cannot also trigger PauseMenu or leave the Editor GameView cursor unlocked.
+            yield return new WaitForFixedUpdate();
+            yield return null;
+
+            if (!isMenuOpen && !Globals.isMenuOpen)
+            {
+                if (Globals.isDesktopMode)
+                {
+                    Cursor.lockState = CursorLockMode.Locked;
+                    Cursor.visible = false;
+                }
+                Globals.allowMenuOpen = true;
+            }
+
+            closeFinalizeCoroutine = null;
         }
 
         private void ConfigureCanvasForInput()
@@ -287,13 +321,7 @@ namespace Viva.Dolls
                 raycaster.blockingObjects = GraphicRaycaster.BlockingObjects.None;
             }
 
-            var es = EventSystem.current != null ? EventSystem.current : FindFirstObjectByType<EventSystem>();
-            if (es != null && Globals.isDesktopMode)
-            {
-                var ism = es.GetComponent<InputSystemUIInputModule>();
-                if (ism == null) ism = es.gameObject.AddComponent<InputSystemUIInputModule>();
-                ism.enabled = true;
-            }
+            PlayerManager.EnsureVRCanvasAndInputModule(mirrorCanvas.gameObject);
         }
 
         private Camera GetActiveEventCamera()

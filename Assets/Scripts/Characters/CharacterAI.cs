@@ -5,8 +5,8 @@ using UnityEngine.AI;
 using Viva.Interaction;
 
 /// <summary>
-/// Modernized Companion AI for Shinobu.
-/// Adapted from legacy Viva project (Loli.cs, Loli.Vision.cs, Loli.Voice.cs)
+/// Modernized Companion AI for Default.
+/// Adapted from legacy Viva project (Doll.cs, Doll.Vision.cs, Doll.Voice.cs)
 /// for Unity 6, URP, and the new interaction/movement system.
 /// </summary>
 [RequireComponent(typeof(NavMeshAgent))]
@@ -46,7 +46,7 @@ public class CharacterAI : MonoBehaviour
     [Tooltip("Smooth turn speed for facing direction.")]
     public float turnSpeed = 8.0f;
 
-    [Header("Head Tracking (Loli.Vision LookAtBone)")]
+    [Header("Head Tracking (Doll.Vision LookAtBone)")]
     public Transform headBone;
     public Transform neckBone;
     [Tooltip("Enable procedural head-look tracking toward target/camera.")]
@@ -381,7 +381,8 @@ public class CharacterAI : MonoBehaviour
         for (int i = 0; i < count; i++)
         {
             string bsName = mesh.GetBlendShapeName(i).ToLowerInvariant();
-            if (bsName.Contains("eyelid") || bsName.Contains("blink") || bsName.Contains("wink"))
+            if ((bsName.Contains("uppereyelid") || bsName.Contains("eyeblink") || bsName.Contains("blink")) &&
+                !bsName.Contains("happy"))
             {
                 eyelidBSIndices.Add(i);
             }
@@ -396,7 +397,7 @@ public class CharacterAI : MonoBehaviour
     {
         if (greetClips.Count == 0 || followClips.Count == 0 || headpatClips.Count == 0)
         {
-            AudioClip[] loaded = Resources.LoadAll<AudioClip>("Voices/Shinobu");
+            AudioClip[] loaded = Resources.LoadAll<AudioClip>("Voices/Default");
             if (loaded != null && loaded.Length > 0)
             {
                 foreach (AudioClip clip in loaded)
@@ -660,7 +661,7 @@ public class CharacterAI : MonoBehaviour
     }
 
     /// <summary>
-    /// Head and neck tracking adapted from legacy Loli.Vision LookAtBone
+    /// Head and neck tracking adapted from legacy Doll.Vision LookAtBone
     /// </summary>
     private void UpdateHeadTracking()
     {
@@ -721,6 +722,7 @@ public class CharacterAI : MonoBehaviour
         float t = 0f;
         while (t < 0.08f)
         {
+            if (!enableBlinking) { isBlinking = false; yield break; }
             t += Time.deltaTime;
             blinkAmount = Mathf.Clamp01(t / 0.08f);
             SetEyelidWeight(blinkAmount * 100f);
@@ -731,6 +733,7 @@ public class CharacterAI : MonoBehaviour
         t = 0f;
         while (t < 0.12f)
         {
+            if (!enableBlinking) { isBlinking = false; yield break; }
             t += Time.deltaTime;
             blinkAmount = 1f - Mathf.Clamp01(t / 0.12f);
             SetEyelidWeight(blinkAmount * 100f);

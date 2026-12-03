@@ -205,7 +205,7 @@ public class CharacterAssembler : MonoBehaviour
     {
         Shader urpLit = Shader.Find("Universal Render Pipeline/Lit");
         Shader urpUnlit = Shader.Find("Universal Render Pipeline/Unlit");
-        if (urpLit == null && urpUnlit == null) return;
+        Shader lilToon = Shader.Find("lilToon");
 
         foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
         {
@@ -238,6 +238,8 @@ public class CharacterAssembler : MonoBehaviour
                             mat.shader = localShader;
                             Debug.Log($"[Chara Loader] Rebound AssetBundle shader '{shaderName}' on '{mat.name}' to project URP shader.");
                         }
+
+                        NormalizeVivaCharacterMaterial(mat);
                         continue;
                     }
                 }
@@ -248,7 +250,11 @@ public class CharacterAssembler : MonoBehaviour
                     isBuiltInOnly ||
                     Shader.Find(shaderName) == null;
 
-                if (!isBrokenOrBuiltIn) continue;
+                if (!isBrokenOrBuiltIn)
+                {
+                    NormalizeVivaCharacterMaterial(mat);
+                    continue;
+                }
 
                 Texture mainTex = mat.HasProperty("_MainTex") ? mat.GetTexture("_MainTex") : mat.mainTexture;
                 Color baseColor = mat.HasProperty("_Color") ? mat.GetColor("_Color") : Color.white;
@@ -257,12 +263,36 @@ public class CharacterAssembler : MonoBehaviour
                 float mode = mat.HasProperty("_Mode") ? mat.GetFloat("_Mode") : 0f;
                 int prevRenderQueue = mat.renderQueue;
 
+                bool isTransparent = mode >= 2f || prevRenderQueue >= 3000;
+                bool isCutout = !isTransparent && (Mathf.Approximately(mode, 1f) || (prevRenderQueue >= 2450 && prevRenderQueue < 3000));
                 bool useUnlit = shaderName.StartsWith("Unlit/", StringComparison.Ordinal) && urpUnlit != null;
-                mat.shader = useUnlit ? urpUnlit : (urpLit ?? urpUnlit);
 
+                // Prefer lilToon for opaque/cutout character materials so fallback .viva models keep anime cel shading
+                Shader targetShader = null;
+                if (!useUnlit && !isTransparent)
+                {
+                    targetShader = lilToon;
+                }
+
+                if (targetShader == null)
+                {
+                    targetShader = useUnlit ? urpUnlit : (urpLit ?? urpUnlit);
+                }
+
+                if (targetShader == null) continue;
+                mat.shader = targetShader;
+
+                if (mainTex != null && mat.HasProperty("_MainTex"))
+                {
+                    mat.SetTexture("_MainTex", mainTex);
+                }
                 if (mainTex != null && mat.HasProperty("_BaseMap"))
                 {
                     mat.SetTexture("_BaseMap", mainTex);
+                }
+                if (mat.HasProperty("_Color"))
+                {
+                    mat.SetColor("_Color", baseColor);
                 }
                 if (mat.HasProperty("_BaseColor"))
                 {
@@ -274,14 +304,13 @@ public class CharacterAssembler : MonoBehaviour
                     mat.EnableKeyword("_NORMALMAP");
                 }
 
-                // Preserve Cutout (mode == 1) or Transparent (mode == 2/3)
-                if (mode >= 2f || prevRenderQueue >= 3000)
+                if (isTransparent)
                 {
                     if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
                     mat.SetOverrideTag("RenderType", "Transparent");
                     mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
                 }
-                else if (Mathf.Approximately(mode, 1f) || (prevRenderQueue >= 2450 && prevRenderQueue < 3000))
+                else if (isCutout)
                 {
                     if (mat.HasProperty("_AlphaClip")) mat.SetFloat("_AlphaClip", 1f);
                     if (mat.HasProperty("_Cutoff")) mat.SetFloat("_Cutoff", cutoff);
@@ -290,7 +319,70 @@ public class CharacterAssembler : MonoBehaviour
                     mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.AlphaTest;
                 }
 
+                NormalizeVivaCharacterMaterial(mat);
                 Debug.Log($"[Chara Loader] Remapped shader '{shaderName}' on '{mat.name}' to '{mat.shader.name}'.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Normalizes runtime character materials (primarily lilToon) so .viva characters
+    /// share clean anime cel-shading without bloom blowout, metallic rim darkening, or exploded outlines.
+    /// </summary>
+    private static void NormalizeVivaCharacterMaterial(Material mat)
+    {
+        if (mat == null || mat.shader == null) return;
+
+        string sName = mat.shader.name;
+        if (!sName.Contains("lilToon", StringComparison.OrdinalIgnoreCase)) return;
+
+        // Prevent blown-out / over-lit skin & white clothes that erase nose/ears/mouth details
+        if (mat.HasProperty("_BeforeExposureLimit"))
+        {
+            mat.SetFloat("_BeforeExposureLimit", Mathf.Min(mat.GetFloat("_BeforeExposureLimit"), 1.0f));
+        }
+        if (mat.HasProperty("_LightMaxLimit"))
+        {
+            mat.SetFloat("_LightMaxLimit", Mathf.Min(mat.GetFloat("_LightMaxLimit"), 0.90f));
+        }
+        if (mat.HasProperty("_LightMinLimit"))
+        {
+            mat.SetFloat("_LightMinLimit", Mathf.Clamp(mat.GetFloat("_LightMinLimit"), 0.05f, 0.25f));
+        }
+        if (mat.HasProperty("_AsUnlit"))
+        {
+            mat.SetFloat("_AsUnlit", Mathf.Min(mat.GetFloat("_AsUnlit"), 0.08f));
+        }
+
+        // Clean anime cel-shading without harsh metallic contrast
+        if (mat.HasProperty("_UseShadow"))
+        {
+            mat.SetInt("_UseShadow", 1);
+        }
+        if (mat.HasProperty("_ShadowReceive"))
+        {
+            mat.SetInt("_ShadowReceive", 1);
+        }
+        if (mat.HasProperty("_ShadowStrength"))
+        {
+            mat.SetFloat("_ShadowStrength", Mathf.Clamp(mat.GetFloat("_ShadowStrength"), 0.65f, 0.85f));
+        }
+        if (mat.HasProperty("_ShadowBorder"))
+        {
+            mat.SetFloat("_ShadowBorder", Mathf.Clamp(mat.GetFloat("_ShadowBorder"), 0.46f, 0.54f));
+        }
+        if (mat.HasProperty("_ShadowBlur"))
+        {
+            mat.SetFloat("_ShadowBlur", Mathf.Clamp(mat.GetFloat("_ShadowBlur"), 0.04f, 0.08f));
+        }
+        if (mat.HasProperty("_ShadowColor"))
+        {
+            Color sc = mat.GetColor("_ShadowColor");
+            float lum = sc.r * 0.2126f + sc.g * 0.7152f + sc.b * 0.0722f;
+            if (lum > 0.78f)
+            {
+                float scale = 0.70f / Mathf.Max(lum, 0.001f);
+                mat.SetColor("_ShadowColor", new Color(sc.r * scale, sc.g * scale, sc.b * scale, sc.a));
             }
         }
     }

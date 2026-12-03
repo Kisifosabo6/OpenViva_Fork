@@ -153068,7 +153068,7 @@ GameObject:
   - component: {fileID: 2455440497889175816}
   - component: {fileID: 1982649858639180972}
   m_Layer: 5
-  m_Name: lolisSelected
+  m_Name: dollsSelected
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -284031,7 +284031,7 @@ GameObject:
   - component: {fileID: 8942170632459518489}
   - component: {fileID: 7498997864368876291}
   m_Layer: 5
-  m_Name: lolisSelected
+  m_Name: dollsSelected
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -321333,7 +321333,7 @@ GameObject:
   - component: {fileID: 3306638626213020568}
   - component: {fileID: 3906521071759063546}
   m_Layer: 5
-  m_Name: lolisSelected
+  m_Name: dollsSelected
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

@@ -83,6 +83,16 @@ public class PlayerKB_GrabController : MonoBehaviour
 
     // Interaction cooldown
     float interactCooldown;
+    bool _cursorWasUnlocked;
+#if UNITY_EDITOR
+    static bool s_consumeNextClickAfterEscape;
+
+    public static void NotifyEscapeMenuClosed()
+    {
+        if (Globals.isDesktopMode)
+            s_consumeNextClickAfterEscape = true;
+    }
+#endif
 
     // Point gesture tracking on empty click
     bool leftGrabHeld;
@@ -177,9 +187,31 @@ public class PlayerKB_GrabController : MonoBehaviour
     {
         if (Globals.isMenuOpen)
         {
+#if UNITY_EDITOR
+            s_consumeNextClickAfterEscape = false;
+#endif
+            if (Globals.isDesktopMode && Cursor.lockState != CursorLockMode.Locked)
+                _cursorWasUnlocked = true;
             if (crosshairUI != null && crosshairUI.activeSelf)
                 crosshairUI.SetActive(false);
             return;
+        }
+
+        if (Globals.isDesktopMode)
+        {
+            if (Cursor.lockState != CursorLockMode.Locked)
+            {
+                _cursorWasUnlocked = true;
+            }
+            else if (_cursorWasUnlocked)
+            {
+                bool anyMouseButtonDown = Mouse.current != null &&
+                    (Mouse.current.leftButton.isPressed || Mouse.current.rightButton.isPressed);
+                if (!anyMouseButtonDown)
+                {
+                    _cursorWasUnlocked = false;
+                }
+            }
         }
 
         // Crosshair is disabled/hidden by default unless explicitly configured and enabled
@@ -239,15 +271,43 @@ public class PlayerKB_GrabController : MonoBehaviour
 
     #region Input Handlers
 
+    private bool TryRelockCursorOnClick()
+    {
+        if (!Globals.isDesktopMode) return false;
+
+#if UNITY_EDITOR
+        if (s_consumeNextClickAfterEscape)
+        {
+            s_consumeNextClickAfterEscape = false;
+            _cursorWasUnlocked = false;
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+            return true;
+        }
+#endif
+
+        if (Cursor.lockState != CursorLockMode.Locked || _cursorWasUnlocked)
+        {
+            _cursorWasUnlocked = false;
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+            return true;
+        }
+
+        return false;
+    }
+
     void OnLeftGrab(InputAction.CallbackContext ctx)
     {
         if (Globals.isMenuOpen || leftHand == null) return;
+        if (TryRelockCursorOnClick()) return;
         TryInteractOrGrabWithHand(leftHand, isLeft: true);
     }
 
     void OnRightGrab(InputAction.CallbackContext ctx)
     {
         if (Globals.isMenuOpen || rightHand == null) return;
+        if (TryRelockCursorOnClick()) return;
         TryInteractOrGrabWithHand(rightHand, isLeft: false);
     }
 

@@ -5,7 +5,7 @@ using UnityEngine;
 /// Hands are REAL Rigidbodies that interact with the world physically.
 /// Items are grabbed via ConfigurableJoint (spring-driven) or FixedJoint.
 /// Blend system ramps massScale from 0?heldMassScale over blendDuration.
-/// Works for both Desktop and VR — the hand Rigidbody is ALWAYS required.
+/// Works for both Desktop and VR ï¿½ the hand Rigidbody is ALWAYS required.
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
 public class HandGrabSystem : MonoBehaviour
@@ -158,7 +158,7 @@ public class HandGrabSystem : MonoBehaviour
     /// <summary>
     /// Move hand toward target by directly setting velocity each step.
     /// Unlike AddForce (which accumulates and oscillates), this converges cleanly.
-    /// Still respects physics — walls block movement, objects get pushed.
+    /// Still respects physics ï¿½ walls block movement, objects get pushed.
     /// </summary>
     void ApplyHandPhysics()
     {
@@ -264,7 +264,7 @@ public class HandGrabSystem : MonoBehaviour
                 item.rb.interpolation = RigidbodyInterpolation.None;
             }
 
-            // Sanity check visualGripPoint: if it was somehow set to a transform outside this character's hierarchy (e.g. Shinobu), clear it!
+            // Sanity check visualGripPoint: if it was somehow set to a transform outside this character's hierarchy (e.g. Default), clear it!
             if (visualGripPoint != null && transform.root != null && visualGripPoint.root != transform.root)
             {
                 visualGripPoint = null;
@@ -739,7 +739,7 @@ public class HandGrabSystem : MonoBehaviour
             return null;
         }
 
-        // Never make companions, dolls (e.g. Shinobu), or characters grabbable
+        // Never make companions, dolls (e.g. Default), or characters grabbable
         if (target.GetComponentInParent<CharacterAI>() != null ||
             target.GetComponentInParent<CharacterInteractable>() != null)
         {

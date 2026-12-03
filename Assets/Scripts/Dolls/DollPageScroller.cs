@@ -10,6 +10,7 @@ namespace Viva.Dolls
         public delegate void OnPageUpdate(int page);
 
         [SerializeField] private RectTransform pageContent;
+        public RectTransform PageContent => pageContent;
         [SerializeField] private Button rightPageButton;
         [SerializeField] private Button leftPageButton;
         [SerializeField] private Text pageText;

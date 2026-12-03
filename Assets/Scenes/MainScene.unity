@@ -24651,7 +24651,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 22400762, guid: 67117722a812a2e46ab8cb8eafbf5f5e, type: 3}
       propertyPath: m_AnchoredPosition.y
-      value: -0.000019073486
+      value: 0.000019073486
       objectReference: {fileID: 0}
     - target: {fileID: 22426080, guid: 67117722a812a2e46ab8cb8eafbf5f5e, type: 3}
       propertyPath: m_AnchorMax.x
@@ -30585,6 +30585,128 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::FloorType
   Type: 2
   Priority: 9
+--- !u!1 &500022658
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 500022662}
+  - component: {fileID: 500022661}
+  - component: {fileID: 500022660}
+  - component: {fileID: 500022659}
+  m_Layer: 0
+  m_Name: ClothingPresetUITemplate
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 0
+--- !u!114 &500022659
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 500022658}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e29b1a8efbd4b44bb3f3716e73f07ff, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Button
+  m_Navigation:
+    m_Mode: 3
+    m_WrapAround: 0
+    m_SelectOnUp: {fileID: 0}
+    m_SelectOnDown: {fileID: 0}
+    m_SelectOnLeft: {fileID: 0}
+    m_SelectOnRight: {fileID: 0}
+  m_Transition: 1
+  m_Colors:
+    m_NormalColor: {r: 1, g: 1, b: 1, a: 1}
+    m_HighlightedColor: {r: 0.9607843, g: 0.9607843, b: 0.9607843, a: 1}
+    m_PressedColor: {r: 0.78431374, g: 0.78431374, b: 0.78431374, a: 1}
+    m_SelectedColor: {r: 0.9607843, g: 0.9607843, b: 0.9607843, a: 1}
+    m_DisabledColor: {r: 0.78431374, g: 0.78431374, b: 0.78431374, a: 0.5019608}
+    m_ColorMultiplier: 1
+    m_FadeDuration: 0.1
+  m_SpriteState:
+    m_HighlightedSprite: {fileID: 0}
+    m_PressedSprite: {fileID: 0}
+    m_SelectedSprite: {fileID: 0}
+    m_DisabledSprite: {fileID: 0}
+  m_AnimationTriggers:
+    m_NormalTrigger: Normal
+    m_HighlightedTrigger: Highlighted
+    m_PressedTrigger: Pressed
+    m_SelectedTrigger: Selected
+    m_DisabledTrigger: Disabled
+  m_Interactable: 1
+  m_TargetGraphic: {fileID: 500022660}
+  m_OnClick:
+    m_PersistentCalls:
+      m_Calls: []
+--- !u!114 &500022660
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 500022658}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
+  m_Material: {fileID: 0}
+  m_Color: {r: 0.22, g: 0.24, b: 0.3, a: 1}
+  m_RaycastTarget: 1
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Sprite: {fileID: 0}
+  m_Type: 0
+  m_PreserveAspect: 0
+  m_FillCenter: 1
+  m_FillMethod: 4
+  m_FillAmount: 1
+  m_FillClockwise: 1
+  m_FillOrigin: 0
+  m_UseSpriteMesh: 0
+  m_PixelsPerUnitMultiplier: 1
+--- !u!222 &500022661
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 500022658}
+  m_CullTransparentMesh: 1
+--- !u!224 &500022662
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 500022658}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 564342303}
+  - {fileID: 2126080853}
+  m_Father: {fileID: 7498099050000055478}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0.5, y: 0.5}
+  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 150, y: 175}
+  m_Pivot: {x: 0.5, y: 0.5}
 --- !u!4 &500104249 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 842295867953216169, guid: 481ee4d8c0bb4c9459cd85503cba58fc, type: 3}
@@ -34100,6 +34222,85 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 564129845}
   m_Mesh: {fileID: 2609655357864231028, guid: da298460ef1f6c541a8746e896b7e699, type: 3}
+--- !u!1 &564342302
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 564342303}
+  - component: {fileID: 564342305}
+  - component: {fileID: 564342304}
+  m_Layer: 0
+  m_Name: Title
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &564342303
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 564342302}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 500022662}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0.5, y: 0.5}
+  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchoredPosition: {x: 0, y: -68}
+  m_SizeDelta: {x: 140, y: 30}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &564342304
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 564342302}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5f7201a12d95ffc409449d95f23cf332, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Text
+  m_Material: {fileID: 0}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_RaycastTarget: 1
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_FontData:
+    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_FontSize: 16
+    m_FontStyle: 0
+    m_BestFit: 0
+    m_MinSize: 10
+    m_MaxSize: 40
+    m_Alignment: 4
+    m_AlignByGeometry: 0
+    m_RichText: 1
+    m_HorizontalOverflow: 0
+    m_VerticalOverflow: 0
+    m_LineSpacing: 1
+  m_Text: Preset
+--- !u!222 &564342305
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 564342302}
+  m_CullTransparentMesh: 1
 --- !u!1 &564578901
 GameObject:
   m_ObjectHideFlags: 0
@@ -57539,6 +57740,73 @@ MonoBehaviour:
   precomputeOutline: 0
   bakeKeys: []
   bakeValues: []
+--- !u!1 &963548680
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 963548681}
+  - component: {fileID: 963548683}
+  - component: {fileID: 963548682}
+  m_Layer: 0
+  m_Name: WardrobeMenuTrigger
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &963548681
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 963548680}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 1.15, z: 0.12}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 4937466065918742842}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &963548682
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 963548680}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a93574df74a43794bae2f482e82f5703, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Viva.Dolls.WardrobeMenuTrigger
+  wardrobeMenu: {fileID: 8276323595882430950}
+--- !u!65 &963548683
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 963548680}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 1.1, y: 1.4, z: 0.35}
+  m_Center: {x: 0, y: 0, z: 0}
 --- !u!1001 &967143401
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -132427,6 +132695,81 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 5440699077439679124, guid: 3c782e36169de6140b81499c0d1bf2b7, type: 3}
   m_PrefabInstance: {fileID: 2125833319}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &2126080852
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2126080853}
+  - component: {fileID: 2126080855}
+  - component: {fileID: 2126080854}
+  m_Layer: 0
+  m_Name: Icon
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &2126080853
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2126080852}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 500022662}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0.5, y: 0.5}
+  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchoredPosition: {x: 0, y: 14}
+  m_SizeDelta: {x: 110, y: 110}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &2126080854
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2126080852}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
+  m_Material: {fileID: 0}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_RaycastTarget: 1
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Sprite: {fileID: 0}
+  m_Type: 0
+  m_PreserveAspect: 0
+  m_FillCenter: 1
+  m_FillMethod: 4
+  m_FillAmount: 1
+  m_FillClockwise: 1
+  m_FillOrigin: 0
+  m_UseSpriteMesh: 0
+  m_PixelsPerUnitMultiplier: 1
+--- !u!222 &2126080855
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2126080852}
+  m_CullTransparentMesh: 1
 --- !u!1001 &2127325823
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -173650,7 +173993,7 @@ GameObject:
   - component: {fileID: 2455440497889175816}
   - component: {fileID: 1982649858639180972}
   m_Layer: 0
-  m_Name: lolisSelected
+  m_Name: dollsSelected
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -265743,7 +266086,7 @@ GameObject:
   - component: {fileID: 8942170632459518489}
   - component: {fileID: 7498997864368876291}
   m_Layer: 5
-  m_Name: lolisSelected
+  m_Name: dollsSelected
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -282104,7 +282447,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: dc42784cf147c0c48a680349fa168899, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  m_IgnoreReversedGraphics: 1
+  m_IgnoreReversedGraphics: 0
   m_BlockingObjects: 0
   m_BlockingMask:
     serializedVersion: 2
@@ -291156,7 +291499,7 @@ GameObject:
   - component: {fileID: 3306638626213020568}
   - component: {fileID: 3906521071759063546}
   m_Layer: 0
-  m_Name: lolisSelected
+  m_Name: dollsSelected
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -400933,6 +401276,8 @@ GameObject:
   - component: {fileID: 4934583560553795745}
   - component: {fileID: 8220126701947280548}
   - component: {fileID: 8276323595882430949}
+  - component: {fileID: 8276323595882430951}
+  - component: {fileID: 8276323595882430950}
   m_Layer: 0
   m_Name: Bedroom_Wardrobe
   m_TagString: Untagged
@@ -431741,7 +432086,7 @@ SphereCollider:
   m_LayerOverridePriority: 0
   m_IsTrigger: 1
   m_ProvidesContacts: 0
-  m_Enabled: 1
+  m_Enabled: 0
   serializedVersion: 3
   m_Radius: 1
   m_Center: {x: 0.0000002384186, y: 1.0297111, z: -0.66}
@@ -541441,6 +541786,7 @@ Transform:
   - {fileID: 7498099050000055478}
   - {fileID: 2153330036066447658}
   - {fileID: 6600376163071108601}
+  - {fileID: 963548681}
   m_Father: {fileID: 5780342296656519560}
   m_LocalEulerAnglesHint: {x: 0, y: 90, z: 0}
 --- !u!1 &4937509127660779030
@@ -784130,6 +784476,7 @@ RectTransform:
   - {fileID: 1294620322866375205}
   - {fileID: 8198064095962645613}
   - {fileID: 2431511937739676433}
+  - {fileID: 500022662}
   m_Father: {fileID: 4937466065918742842}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
@@ -784898,6 +785245,7 @@ GameObject:
   - component: {fileID: 1861071722134829364}
   - component: {fileID: 4695335491889683087}
   - component: {fileID: 1880824361457288213}
+  - component: {fileID: 7503452612453420733}
   m_Layer: 0
   m_Name: Canvas
   m_TagString: Untagged
@@ -784905,6 +785253,25 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 2147483647
   m_IsActive: 1
+--- !u!114 &7503452612453420733
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7503452612453420732}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7951c64acb0fa62458bf30a60089fe2d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.XR.Interaction.Toolkit::UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster
+  m_IgnoreReversedGraphics: 0
+  m_CheckFor2DOcclusion: 0
+  m_CheckFor3DOcclusion: 0
+  m_BlockingMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_RaycastTriggerInteraction: 1
 --- !u!222 &7503734222387827743
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -855319,6 +855686,94 @@ MonoBehaviour:
   material: {fileID: 11400000, guid: 5272c55b882edd34a9d80b11bd6f240c, type: 2}
   exportAllChildren: 0
   terrainSimplificationLevel: 0
+--- !u!114 &8276323595882430950
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3337596066201476457}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1023b4180e4e29746ab4de5b09bef327, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Viva.Dolls.DollWardrobeMenu
+  browseTab: {fileID: 4178765554906298440}
+  clothingCardBrowser:
+    m_cardFolder: Cards/Clothing
+    cardScroller:
+      pageContent: {fileID: 7399222558162788928}
+      rightPageButton: {fileID: 3437414607252795533}
+      leftPageButton: {fileID: 6938334607043818276}
+      pageText: {fileID: 875087524813289269}
+    cardEntriesContainer: {fileID: 3894573355163354520}
+  createTab: {fileID: 142928006049943406}
+  createCardScroller:
+    pageContent: {fileID: 6740084664013261843}
+    rightPageButton: {fileID: 8927791916593845400}
+    leftPageButton: {fileID: 1953285119954930026}
+    pageText: {fileID: 5447919099200291251}
+  clothingPresetUIPrefab: {fileID: 500022658}
+  clothingIconSelectedSprite: {fileID: 0}
+  clothingIconNotSelectedSprite: {fileID: 0}
+  clothingCardBackground: {fileID: 0}
+  useProximityOpen: 0
+  approachRadius: 0.85
+  exitResetRadius: 1.35
+  proximityLocalOffset: {x: 0, y: 0, z: 0.7}
+  wardrobeCanvas: {fileID: 4252069308413588226}
+  browseTabButton: {fileID: 7205072411776339928}
+  createTabButton: {fileID: 215734094875714210}
+  resetClothingButton: {fileID: 2465181424603430322}
+  showCardsFolderButton: {fileID: 3056420852403567268}
+  showUVsFolderButton: {fileID: 2030587796604747894}
+  importPngButton: {fileID: 0}
+  closeButton: {fileID: 7613542285909423351}
+  dollsSelectedText: {fileID: 0}
+  loadingCycle: {fileID: 2431511937739676433}
+  resultTab: {fileID: 6259538240134923355}
+  resultProgressText: {fileID: 1842187268515769336}
+  resultCardImage: {fileID: 7575414674693598210}
+  clothingCatalog:
+  - {fileID: 11400000, guid: aa85205a15bb949408dd05133f287159, type: 2}
+  - {fileID: 11400000, guid: d882dee858650cf45b143b879549f42c, type: 2}
+  - {fileID: 11400000, guid: 37d33c7439eb4ce4bbe15b3d671a1b50, type: 2}
+  - {fileID: 11400000, guid: d0e6de99289e14f4288de78a5756cf6b, type: 2}
+  - {fileID: 11400000, guid: d7814e5b02e91374086bcb743ae1c544, type: 2}
+  - {fileID: 11400000, guid: 979e327f9fdaf674aa911bb93a944f04, type: 2}
+  - {fileID: 11400000, guid: 35daa6cd90cd3d946b2d16a56cc3f3cd, type: 2}
+  - {fileID: 11400000, guid: 0951181adec295b43af1e6ab86b54d47, type: 2}
+  - {fileID: 11400000, guid: 7add41eda6d016a499cc47764cfa14e5, type: 2}
+  - {fileID: 11400000, guid: a045cc5cd0084fc469cd80515682bccf, type: 2}
+  - {fileID: 11400000, guid: d5f103d367539cd44afcdfae185ead63, type: 2}
+  - {fileID: 11400000, guid: 7458e538d8dcd274ab4bccc5d7b2a6b3, type: 2}
+  - {fileID: 11400000, guid: bf30d8cce973e43448bdcd6f6f20630a, type: 2}
+  - {fileID: 11400000, guid: 711ce5d1773b36b43ba1e104eb188be8, type: 2}
+  - {fileID: 11400000, guid: c709f7116153d154f9fad774fbe1fc98, type: 2}
+  - {fileID: 11400000, guid: dc651bae829f3684d93034289b2a8c1c, type: 2}
+  - {fileID: 11400000, guid: c131390fa060d874eb863be8d3a1ada1, type: 2}
+  fallbackClothingMaterial: {fileID: 2100000, guid: 6534befccb1a14c43b24d4762e29e818, type: 2}
+--- !u!114 &8276323595882430951
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3337596066201476457}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8ce4ad827113482479eb4c25e9c14320, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Viva.Dolls.Stegosaurus
+  clothingPackingMask: {fileID: 0}
+  clothingCardBorderAlpha: {fileID: 0}
+  clothingCardBorderGrey: {fileID: 0}
+  dollPackingMask: {fileID: 0}
+  dollCardBorderAlpha: {fileID: 0}
+  dollCardBorderGrey: {fileID: 0}
+  skinPackingMask: {fileID: 2800000, guid: d3ef6cd74be642b4fa4aa048ee33a37c, type: 3}
+  skinCardBorderAlpha: {fileID: 2800000, guid: 3fbd739bf72cdb745a57b00849d0ff9f, type: 3}
+  skinCardBorderGrey: {fileID: 2800000, guid: 17b87e17accb14945964104798f547aa, type: 3}
 --- !u!23 &8276690674391959344
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -935469,6 +935924,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8ce4ad827113482479eb4c25e9c14320, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Viva.Dolls.Stegosaurus
+  clothingPackingMask: {fileID: 0}
+  clothingCardBorderAlpha: {fileID: 0}
+  clothingCardBorderGrey: {fileID: 0}
   dollPackingMask: {fileID: 2800000, guid: b0d68b7ee5b957345bbdb23974327a98, type: 3}
   dollCardBorderAlpha: {fileID: 2800000, guid: 1cadb1fb90f6a8e4bb670e7e62123ed2, type: 3}
   dollCardBorderGrey: {fileID: 2800000, guid: 1d8f054db85432f4c9f428e2664ff03d, type: 3}

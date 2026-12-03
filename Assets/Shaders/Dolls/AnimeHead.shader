@@ -4,12 +4,15 @@
     {
         _MainTex ("Main Texture", 2D) = "white" {}
         _BodyTex ("Body Torso Texture", 2D) = "white" {}
-        _SkinColor ("Skin Color", Color) = (1, 0.86, 0.82, 1)
+        _SkinColor ("Skin Color", Color) = (1, 0.90, 0.87, 1)
+        _SkinShadeColor ("Skin Shade Color", Color) = (0.82, 0.62, 0.60, 1)
+        _ShadowThreshold ("Shadow Threshold", Range(0., 1.)) = 0.52
+        _ShadowFeather ("Shadow Feather", Range(0.001, 0.3)) = 0.04
         _UseNeckBlend ("Use Neck Blend", Float) = 0
         _ToonProximityAmbience ("Toon Proximity Ambience", Color) = (0, 0, 0, 1)
-        _OutlineColor ("Outline color", Color) = (0, 0, 0, 1)
-        _OutSizeMin ("Outline Size Min", Range(0., 0.003)) = 0.001
-        _OutSizeMax ("Outline Size Max", Range(0., 0.003)) = 0.001
+        _OutlineColor ("Outline color", Color) = (0.20, 0.12, 0.12, 1)
+        _OutSizeMin ("Outline Size Min", Range(0., 0.005)) = 0.0012
+        _OutSizeMax ("Outline Size Max", Range(0., 0.005)) = 0.0025
         _PhotoDataColor ("Photo Data Color", Color) = (0, 1, 0, 1)
         _Dirt ("Dirt", Range(0, 1)) = 0
     }
@@ -27,7 +30,7 @@
         Pass
         {
             Name "Outline"
-            Tags { "LightMode" = "Outline" }
+            Tags { "LightMode" = "SRPDefaultUnlit" }
             Cull Front
             ZWrite On
             ZTest LEqual
@@ -38,6 +41,7 @@
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Include/AnimeCommon.hlsl"
 
             struct Attributes
             {
@@ -54,6 +58,9 @@
                 float4 _MainTex_ST;
                 float4 _BodyTex_ST;
                 float4 _SkinColor;
+                float4 _SkinShadeColor;
+                float _ShadowThreshold;
+                float _ShadowFeather;
                 float _UseNeckBlend;
                 float4 _ToonProximityAmbience;
                 float4 _OutlineColor;
@@ -67,17 +74,16 @@
             {
                 Varyings output;
                 float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
-                float3 diff = GetCameraPositionWS() - positionWS;
-                float dist = dot(diff, diff);
-                float outlineScale = max(_OutSizeMin, min(_OutSizeMax, dist));
-                float3 posWithOutline = input.positionOS.xyz + input.normalOS * outlineScale;
+                float dist = length(GetCameraPositionWS() - positionWS);
+                float outlineScale = lerp(_OutSizeMin, _OutSizeMax, saturate(dist * 0.25));
+                float3 posWithOutline = input.positionOS.xyz + normalize(input.normalOS) * outlineScale;
                 output.positionCS = TransformObjectToHClip(posWithOutline);
                 return output;
             }
 
             half4 frag(Varyings input) : SV_Target
             {
-                float3 ambient = SampleSH(float3(0, 1, 0));
+                float3 ambient = max(SoftenLightTint(SampleSH(float3(0, 1, 0)), 0.30), float3(0.55, 0.55, 0.55));
                 return half4(_OutlineColor.rgb * ambient, 1.0);
             }
             ENDHLSL
@@ -132,6 +138,9 @@
                 float4 _MainTex_ST;
                 float4 _BodyTex_ST;
                 float4 _SkinColor;
+                float4 _SkinShadeColor;
+                float _ShadowThreshold;
+                float _ShadowFeather;
                 float _UseNeckBlend;
                 float4 _ToonProximityAmbience;
                 float4 _OutlineColor;
@@ -167,7 +176,7 @@
 
                 float worldRim = saturate(dot(mainLight.direction, worldNorm));
                 float4 texColor = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, input.uv);
-                float3 color = texColor.rgb;
+                float3 color = texColor.rgb * _SkinColor.rgb;
                 if (_UseNeckBlend > 0.5)
                 {
                     float bodyR = SAMPLE_TEXTURE2D(_BodyTex, sampler_BodyTex, input.uv1).r;
@@ -178,14 +187,19 @@
                 float3 worldViewDir = normalize(GetCameraPositionWS() - worldPos);
                 float camRim = dot(worldViewDir, worldNorm);
                 float atten = mainLight.shadowAttenuation * mainLight.distanceAttenuation;
-                float sun = saturate(atten * worldRim) * 0.4;
+                float cel = AnimeComputeCelFactor(dot(mainLight.direction, worldNorm), atten, _ShadowThreshold, _ShadowFeather);
+
+                // 2-tone cel-shaded skin step matching AnimeBody
+                float3 shadeTint = _SkinShadeColor.rgb / max(_SkinColor.rgb, float3(0.001, 0.001, 0.001));
+                float3 shadedColor = color * shadeTint;
+                color = lerp(shadedColor, color, cel);
 
                 float3 ambient = SampleSH(worldNorm);
-                float3 ambience = AnimeCalculateAmbience(worldPos, worldNorm, ambient, mainLight.color, sun, _ToonProximityAmbience.rgb);
+                float3 ambience = AnimeCalculateAmbience(worldPos, worldNorm, ambient, mainLight.color, cel, _ToonProximityAmbience.rgb);
 
                 color = ApplyGradualDirt(color, _Dirt, input.uv);
-                color *= saturate(ambience);
-                color = ApplyColorFromLight(color, mainLight.color, sun, camRim, worldRim);
+                color *= ambience;
+                color = ApplyColorFromLight(color, mainLight.color, cel, camRim, worldRim);
                 color = MixFog(color, input.fogFactor);
 
                 return half4(color, 1.0);

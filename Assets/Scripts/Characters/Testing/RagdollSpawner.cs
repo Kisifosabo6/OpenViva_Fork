@@ -171,7 +171,7 @@ public class RagdollSpawner : MonoBehaviour
     [NaughtyAttributes.Button("Spawn Companion")]
     public void SpawnCompanion()
     {
-        SpawnAndSetupRagdoll("shinobu");
+        SpawnAndSetupRagdoll("default");
     }
 
     private void SpawnAndSetupRagdoll(string bundleName)
@@ -191,7 +191,7 @@ public class RagdollSpawner : MonoBehaviour
 
         if (prefabToUse == null)
         {
-            prefabToUse = Resources.Load<GameObject>("Prefabs/ShinobuCompanion");
+            prefabToUse = Resources.Load<GameObject>("Prefabs/DefaultCompanion");
             if (prefabToUse == null)
             {
                 Debug.LogWarning("[RagdollSpawner] No characterPrefab assigned and no imported model found.");

@@ -79,6 +79,10 @@ namespace UnityEngine.XR.Interaction.Toolkit.Samples.StarterAssets
         bool m_SmoothMotionEnabled;
 
         [SerializeField]
+        [Tooltip("If true, teleportation actions can be enabled when smooth motion is disabled.")]
+        bool m_TeleportEnabled = true;
+
+        [SerializeField]
         [Tooltip("If true, continuous turn will be enabled. If false, snap turn will be enabled. Note: If smooth motion is enabled and enable strafe is enabled on the continuous move provider, turn will be overriden in favor of strafe.")]
         bool m_SmoothTurnEnabled;
 
@@ -106,6 +110,16 @@ namespace UnityEngine.XR.Interaction.Toolkit.Samples.StarterAssets
             set
             {
                 m_SmoothMotionEnabled = value;
+                UpdateLocomotionActions();
+            }
+        }
+
+        public bool teleportEnabled
+        {
+            get => m_TeleportEnabled;
+            set
+            {
+                m_TeleportEnabled = value;
                 UpdateLocomotionActions();
             }
         }
@@ -249,6 +263,9 @@ namespace UnityEngine.XR.Interaction.Toolkit.Samples.StarterAssets
 
         void OnStartTeleport(InputAction.CallbackContext context)
         {
+            if (!m_TeleportEnabled)
+                return;
+
             m_PostponedDeactivateTeleport = false;
 
             if (m_TeleportInteractor != null)
@@ -459,8 +476,8 @@ namespace UnityEngine.XR.Interaction.Toolkit.Samples.StarterAssets
         {
             // Disable/enable Teleport and Turn when Move is enabled/disabled.
             SetEnabled(m_Move, m_SmoothMotionEnabled);
-            SetEnabled(m_TeleportMode, !m_SmoothMotionEnabled);
-            SetEnabled(m_TeleportModeCancel, !m_SmoothMotionEnabled);
+            SetEnabled(m_TeleportMode, !m_SmoothMotionEnabled && m_TeleportEnabled);
+            SetEnabled(m_TeleportModeCancel, !m_SmoothMotionEnabled && m_TeleportEnabled);
 
             // Disable ability to turn when using continuous movement
             SetEnabled(m_Turn, !m_SmoothMotionEnabled && m_SmoothTurnEnabled);

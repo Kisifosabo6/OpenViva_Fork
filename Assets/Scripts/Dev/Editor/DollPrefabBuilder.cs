@@ -25,15 +25,15 @@ namespace Viva.Dev
         private const string LimbsMatPath = "Assets/Materials/Dolls/Materials/default_limbs.mat";
         private const string HeadMatPath = "Assets/Materials/Dolls/Materials/default_head.mat";
         private const string PupilMatPath = "Assets/Materials/Dolls/Materials/default_pupil.mat";
-        private const string ShirtMatPath = "Assets/Materials/Dolls/Materials/default_shirt.mat";
-        private const string SkirtMatPath = "Assets/Materials/Dolls/Materials/default_skirt.mat";
-        private const string PantiesMatPath = "Assets/Materials/Dolls/Materials/default_panties.mat";
-        private const string ShoeMatPath = "Assets/Materials/Dolls/Materials/default_shoe.mat";
-        private const string ShirtAlbedoPath = "Assets/Materials/Dolls/Textures/default_shirt_albedo.png";
-        private const string ShirtNormalPath = "Assets/Materials/Dolls/Textures/default_shirt_normal.png";
-        private const string ShoeAlbedoPath = "Assets/Materials/Dolls/Textures/default_shoe_albedo.png";
-        private const string ShoeNormalPath = "Assets/Materials/Dolls/Textures/default_shoe_normal.png";
-        private const string ShoeMetallicPath = "Assets/Materials/Dolls/Textures/default_shoe_metallic.png";
+        private const string ShirtMatPath = "Assets/Materials/Dolls/Clothes/Materials/default_shirt.mat";
+        private const string SkirtMatPath = "Assets/Materials/Dolls/Clothes/Materials/default_skirt.mat";
+        private const string PantiesMatPath = "Assets/Materials/Dolls/Clothes/Materials/default_panties.mat";
+        private const string ShoeMatPath = "Assets/Materials/Dolls/Clothes/Materials/default_shoe.mat";
+        private const string ShirtAlbedoPath = "Assets/Materials/Dolls/Clothes/Textures/default_shirt_albedo.png";
+        private const string ShirtNormalPath = "Assets/Materials/Dolls/Clothes/Textures/default_shirt_normal.png";
+        private const string ShoeAlbedoPath = "Assets/Materials/Dolls/Clothes/Textures/default_shoe_albedo.png";
+        private const string ShoeNormalPath = "Assets/Materials/Dolls/Clothes/Textures/default_shoe_normal.png";
+        private const string ShoeMetallicPath = "Assets/Materials/Dolls/Clothes/Textures/default_shoe_metallic.png";
         private const string PreviewMirrorMatPath = "Assets/Materials/Dolls/Materials/default_preview_mirror.mat";
         private const string PoseCachePath = "Assets/Materials/Dolls/Pose/default_apose.asset";
         private const string DollAvatarPath = "Assets/Materials/Dolls/Pose/DollAvatar.asset";
@@ -179,10 +179,10 @@ namespace Viva.Dev
             CharacterAI.headSMR = headSMR;
 
             // 4. Default clothing (shirt, panties, skirt, shoes)
-            AttachSubMesh(instance, "Assets/Models/clothes/prefabs/shirt 1.prefab", "shirt 1", new[] { matShirt }, boneMap, rootBone);
-            AttachSubMesh(instance, "Assets/Models/clothes/prefabs/panty 1.prefab", "panty 1", new[] { matPanties }, boneMap, rootBone);
+            AttachSubMesh(instance, "Assets/Materials/Dolls/Clothes/Prefabs/shirt.prefab", "shirt", new[] { matShirt }, boneMap, rootBone);
+            AttachSubMesh(instance, "Assets/Materials/Dolls/Clothes/Prefabs/panty.prefab", "panty", new[] { matPanties }, boneMap, rootBone);
             AttachSkirt(instance, matSkirt, boneMap);
-            AttachFootwear(instance, "Assets/Models/clothes/prefabs/shoe 1.prefab", matShoe, boneMap);
+            AttachFootwear(instance, "Assets/Materials/Dolls/Clothes/Prefabs/shoe.prefab", matShoe, boneMap);
 
             // 5. Wire DollInstance & SpringManager
             DollInstance doll = DollUtilities.EnsureComponent<DollInstance>(instance);
@@ -316,26 +316,24 @@ namespace Viva.Dev
             Texture2D limbsTex = AssetDatabase.LoadAssetAtPath<Texture2D>(LimbsTexPath);
 
             Color defaultSkin = new Color(1f, 0.90f, 0.87f, 1f);
-            Color defaultShade = new Color(0.95f, 0.80f, 0.77f, 1f);
+            Color defaultShade = new Color(0.82f, 0.62f, 0.60f, 1f);
+            Color defaultOutline = new Color(0.20f, 0.12f, 0.12f, 1f);
 
             Material torsoMat = LoadOrCreateMaterial(TorsoMatPath, bodyShader);
             torsoMat.SetTexture("_MainTex", torsoTex);
-            if (torsoMat.HasProperty("_SkinColor")) torsoMat.SetColor("_SkinColor", defaultSkin);
-            if (torsoMat.HasProperty("_SkinShadeColor")) torsoMat.SetColor("_SkinShadeColor", defaultShade);
+            ApplyCommonDollSkinProperties(torsoMat, defaultSkin, defaultShade, defaultOutline);
             if (torsoMat.HasProperty("_NeckColor")) torsoMat.SetColor("_NeckColor", defaultSkin);
             if (torsoMat.HasProperty("_NeckBlendStrength")) torsoMat.SetFloat("_NeckBlendStrength", 1.0f);
-            if (torsoMat.HasProperty("_ToonProximityAmbience")) torsoMat.SetColor("_ToonProximityAmbience", Color.black);
             EditorUtility.SetDirty(torsoMat);
 
             Material limbsMat = LoadOrCreateMaterial(LimbsMatPath, bodyShader);
             limbsMat.SetTexture("_MainTex", limbsTex);
-            if (limbsMat.HasProperty("_SkinColor")) limbsMat.SetColor("_SkinColor", defaultSkin);
-            if (limbsMat.HasProperty("_SkinShadeColor")) limbsMat.SetColor("_SkinShadeColor", defaultShade);
-            if (limbsMat.HasProperty("_ToonProximityAmbience")) limbsMat.SetColor("_ToonProximityAmbience", Color.black);
+            ApplyCommonDollSkinProperties(limbsMat, defaultSkin, defaultShade, defaultOutline);
+            if (limbsMat.HasProperty("_NeckColor")) limbsMat.SetColor("_NeckColor", defaultSkin);
             EditorUtility.SetDirty(limbsMat);
 
             Material headMat = LoadOrCreateMaterial(HeadMatPath, headShader);
-            if (headMat.HasProperty("_ToonProximityAmbience")) headMat.SetColor("_ToonProximityAmbience", Color.black);
+            ApplyCommonDollSkinProperties(headMat, defaultSkin, defaultShade, defaultOutline);
             EditorUtility.SetDirty(headMat);
 
             Material pupilMat = LoadOrCreateMaterial(PupilMatPath, pupilShader);
@@ -350,7 +348,7 @@ namespace Viva.Dev
             ConfigureNormalMap(ShoeNormalPath);
 
             Shader urpLit = Shader.Find("Universal Render Pipeline/Lit");
-            Shader clothShader = Shader.Find("lilToon") ?? urpLit;
+            Shader clothShader = Shader.Find("Hidden/lilToonOutline") ?? Shader.Find("lilToon") ?? urpLit;
 
             Material shirtMat = LoadOrCreateMaterial(ShirtMatPath, clothShader);
             Texture2D shirtAlbedo = AssetDatabase.LoadAssetAtPath<Texture2D>(ShirtAlbedoPath);
@@ -378,6 +376,18 @@ namespace Viva.Dev
             if (shoeNormal != null && shoeMat.HasProperty("_BumpMap")) shoeMat.SetTexture("_BumpMap", shoeNormal);
             if (shoeMetallic != null && shoeMat.HasProperty("_MetallicGlossMap")) shoeMat.SetTexture("_MetallicGlossMap", shoeMetallic);
             EditorUtility.SetDirty(shoeMat);
+        }
+
+        private static void ApplyCommonDollSkinProperties(Material mat, Color skinColor, Color shadeColor, Color outlineColor)
+        {
+            if (mat.HasProperty("_SkinColor")) mat.SetColor("_SkinColor", skinColor);
+            if (mat.HasProperty("_SkinShadeColor")) mat.SetColor("_SkinShadeColor", shadeColor);
+            if (mat.HasProperty("_ShadowThreshold")) mat.SetFloat("_ShadowThreshold", 0.52f);
+            if (mat.HasProperty("_ShadowFeather")) mat.SetFloat("_ShadowFeather", 0.04f);
+            if (mat.HasProperty("_OutlineColor")) mat.SetColor("_OutlineColor", outlineColor);
+            if (mat.HasProperty("_OutSizeMin")) mat.SetFloat("_OutSizeMin", 0.0012f);
+            if (mat.HasProperty("_OutSizeMax")) mat.SetFloat("_OutSizeMax", 0.0025f);
+            if (mat.HasProperty("_ToonProximityAmbience")) mat.SetColor("_ToonProximityAmbience", Color.black);
         }
 
         private static void ConfigureNormalMap(string path)
@@ -537,6 +547,62 @@ namespace Viva.Dev
             {
                 Transform rightFootwear = container.transform.GetChild(0);
                 Transform leftFootwear = container.transform.GetChild(1);
+
+                rightFootwear.TryGetComponent<MeshFilter>(out var rMf);
+                leftFootwear.TryGetComponent<MeshFilter>(out var lMf);
+                bool missingMesh = (rMf != null && rMf.sharedMesh == null) || (lMf != null && lMf.sharedMesh == null);
+
+                if (missingMesh)
+                {
+                    Object.DestroyImmediate(container);
+                    GameObject fbx = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Materials/Dolls/Clothes/Models/shoe.fbx");
+                    if (fbx == null)
+                    {
+                        Debug.LogWarning("[DollPrefabBuilder] Fallback shoe.fbx not found.");
+                        return;
+                    }
+
+                    container = Object.Instantiate(fbx, root.transform, false);
+                    container.name = "shoe";
+                    var filters = container.GetComponentsInChildren<MeshFilter>(true);
+                    if (filters.Length >= 2)
+                    {
+                        Transform fbxRight = filters[0].transform;
+                        Transform fbxLeft = filters[1].transform;
+                        if (fbxLeft.name.ToLowerInvariant().Contains("_r") || fbxRight.name.ToLowerInvariant().Contains("_l"))
+                        {
+                            (fbxRight, fbxLeft) = (fbxLeft, fbxRight);
+                        }
+                        fbxRight.SetParent(footR, false);
+                        fbxLeft.SetParent(footL, false);
+                        fbxRight.localPosition = Vector3.zero;
+                        fbxRight.localRotation = Quaternion.identity;
+                        fbxRight.localScale = Vector3.one;
+                        fbxLeft.localPosition = Vector3.zero;
+                        fbxLeft.localRotation = Quaternion.identity;
+                        fbxLeft.localScale = Vector3.one;
+                        if (material != null)
+                        {
+                            if (fbxRight.TryGetComponent<MeshRenderer>(out var rMr)) rMr.sharedMaterial = material;
+                            if (fbxLeft.TryGetComponent<MeshRenderer>(out var lMr)) lMr.sharedMaterial = material;
+                        }
+                    }
+                    else
+                    {
+                        var smrs = container.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                        foreach (var smr in smrs)
+                        {
+                            if (smr == null || smr.sharedMesh == null) continue;
+                            smr.transform.SetParent(root.transform, false);
+                            smr.bones = MapBones(smr.bones, boneMap, footR);
+                            smr.rootBone = footR;
+                            if (material != null) smr.sharedMaterial = material;
+                        }
+                    }
+                    Object.DestroyImmediate(container);
+                    return;
+                }
+
                 rightFootwear.SetParent(footR, false);
                 leftFootwear.SetParent(footL, false);
 
@@ -547,6 +613,18 @@ namespace Viva.Dev
                 }
             }
             Object.DestroyImmediate(container);
+        }
+
+        private static Transform[] MapBones(Transform[] sourceBones, Dictionary<string, Transform> boneMap, Transform fallbackRoot)
+        {
+            if (sourceBones == null) return System.Array.Empty<Transform>();
+            var mapped = new Transform[sourceBones.Length];
+            for (int i = 0; i < sourceBones.Length; i++)
+            {
+                Transform src = sourceBones[i];
+                mapped[i] = (src != null && boneMap.TryGetValue(src.name, out var target)) ? target : fallbackRoot;
+            }
+            return mapped;
         }
 
         private static void AttachAllSubMeshes(
@@ -679,24 +757,35 @@ namespace Viva.Dev
 
         private static void AttachSkirt(GameObject root, Material matSkirt, Dictionary<string, Transform> boneMap)
         {
-            GameObject fbxAsset = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Models/clothes/skirt 1.fbx");
+            GameObject fbxAsset = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Materials/Dolls/Clothes/Models/skirt.fbx");
             if (fbxAsset == null) return;
 
-            MeshFilter srcMF = fbxAsset.GetComponentInChildren<MeshFilter>(true);
-            if (srcMF == null || srcMF.sharedMesh == null) return;
+            GameObject skirtInstance = Object.Instantiate(fbxAsset);
+            MeshFilter srcMF = skirtInstance.GetComponentInChildren<MeshFilter>(true);
+            if (srcMF == null || srcMF.sharedMesh == null)
+            {
+                Object.DestroyImmediate(skirtInstance);
+                return;
+            }
 
             boneMap.TryGetValue("spine1", out Transform spine1);
             Transform parent = spine1 != null ? spine1 : root.transform;
 
-            GameObject skirtObj = new GameObject("skirt 1");
-            skirtObj.transform.position = root.transform.position;
-            skirtObj.transform.rotation = root.transform.rotation;
-            skirtObj.transform.localScale = Vector3.one;
-            skirtObj.transform.SetParent(parent, true);
-            MeshFilter mf = skirtObj.AddComponent<MeshFilter>();
-            mf.sharedMesh = srcMF.sharedMesh;
-            MeshRenderer mr = skirtObj.AddComponent<MeshRenderer>();
-            if (matSkirt != null) mr.sharedMaterial = matSkirt;
+            // Preserve the FBX node's world-space transform relative to root before parenting to spine1
+            skirtInstance.transform.SetParent(root.transform, false);
+            Transform meshTransform = srcMF.transform;
+            meshTransform.name = "skirt";
+            meshTransform.SetParent(parent, true);
+
+            if (meshTransform.TryGetComponent<MeshRenderer>(out var mr) && matSkirt != null)
+            {
+                mr.sharedMaterial = matSkirt;
+            }
+
+            if (meshTransform != skirtInstance.transform)
+            {
+                Object.DestroyImmediate(skirtInstance);
+            }
         }
     }
 }

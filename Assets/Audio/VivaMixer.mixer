@@ -260,7 +260,7 @@ AudioMixerGroupController:
   m_Effects:
   - {fileID: 520933007498424281}
   m_UserColorIndex: 5
-  m_Mute: 0
+  m_Mute: 1
   m_Solo: 0
   m_BypassEffects: 0
 --- !u!244 &6577626840188684062

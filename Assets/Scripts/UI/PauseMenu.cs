@@ -163,8 +163,8 @@ public class PauseMenu : MonoBehaviour
     {
         if (_player != null && _player.Controls != null)
         {
-            _player.Controls.Viva.Pause.performed += ctx => TogglePauseMenu();
-            _player.Controls.Viva.ChangeInputType.performed += ctx => clickSwitchControlScheme();
+            _player.Controls.Viva.Pause.performed += OnPausePerformed;
+            _player.Controls.Viva.ChangeInputType.performed += OnChangeInputTypePerformed;
         }
     }
 
@@ -172,10 +172,13 @@ public class PauseMenu : MonoBehaviour
     {
         if (_player != null && _player.Controls != null)
         {
-            _player.Controls.Viva.Pause.performed -= ctx => TogglePauseMenu();
-            _player.Controls.Viva.ChangeInputType.performed -= ctx => clickSwitchControlScheme();
+            _player.Controls.Viva.Pause.performed -= OnPausePerformed;
+            _player.Controls.Viva.ChangeInputType.performed -= OnChangeInputTypePerformed;
         }
     }
+
+    private void OnPausePerformed(UnityEngine.InputSystem.InputAction.CallbackContext ctx) => TogglePauseMenu();
+    private void OnChangeInputTypePerformed(UnityEngine.InputSystem.InputAction.CallbackContext ctx) => clickSwitchControlScheme();
 
     public void TogglePauseMenu()
     {
@@ -204,12 +207,6 @@ public class PauseMenu : MonoBehaviour
 
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
-
-        if (!Globals.isDesktopMode)
-        {
-            PlayerManager.Instance.VRLeftInteractor.enableFarCasting = true;
-            PlayerManager.Instance.VRRightInteractor.enableFarCasting = true;
-        }
     }
 
     private Camera GetActiveEventCamera()
@@ -294,32 +291,16 @@ public class PauseMenu : MonoBehaviour
         if (rootPage != null) ApplyToCanvases(rootPage);
         if (LeftPage != null) ApplyToCanvases(LeftPage);
         if (RightPage != null) ApplyToCanvases(RightPage);
+
+        PlayerManager.EnsureVRCanvasAndInputModule(gameObject);
+        if (rootPage != null) PlayerManager.EnsureVRCanvasAndInputModule(rootPage);
+        if (LeftPage != null) PlayerManager.EnsureVRCanvasAndInputModule(LeftPage);
+        if (RightPage != null) PlayerManager.EnsureVRCanvasAndInputModule(RightPage);
     }
 
     private void EnsureInputModuleActive()
     {
-        var es = EventSystem.current != null ? EventSystem.current : FindFirstObjectByType<EventSystem>();
-        if (es == null) return;
-        EventSystem.current = es;
-
-        if (Globals.isDesktopMode)
-        {
-            var ism = es.GetComponent<InputSystemUIInputModule>();
-            if (ism == null)
-            {
-                ism = es.gameObject.AddComponent<InputSystemUIInputModule>();
-            }
-            if (!ism.enabled)
-            {
-                ism.enabled = true;
-            }
-
-            var sim = es.GetComponent<StandaloneInputModule>();
-            if (sim != null && sim.enabled)
-            {
-                sim.enabled = false;
-            }
-        }
+        PlayerManager.EnsureEventSystemInputModule();
     }
 
     private bool _isSwitchingControlScheme = false;
@@ -347,12 +328,13 @@ public class PauseMenu : MonoBehaviour
 
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
-
-        if (!Globals.isDesktopMode)
+#if UNITY_EDITOR
+        if (UnityEngine.InputSystem.Keyboard.current != null &&
+            UnityEngine.InputSystem.Keyboard.current.escapeKey.isPressed)
         {
-            PlayerManager.Instance.VRLeftInteractor.enableFarCasting = false;
-            PlayerManager.Instance.VRRightInteractor.enableFarCasting = false;
+            PlayerKB_GrabController.NotifyEscapeMenuClosed();
         }
+#endif
     }
 
     public void StartOpenSequence()
@@ -775,10 +757,11 @@ public class PauseMenu : MonoBehaviour
             CharacterAI.EnsureMeshRenderersActiveAndUpdated();
         }
 
-        if (PlayerManager.Instance != null)
+        EnsureInputModuleActive();
+        if (VRLaserController.Instance != null)
         {
-            if (PlayerManager.Instance.VRLeftInteractor != null) PlayerManager.Instance.VRLeftInteractor.enableFarCasting = true;
-            if (PlayerManager.Instance.VRRightInteractor != null) PlayerManager.Instance.VRRightInteractor.enableFarCasting = true;
+            VRLaserController.Instance.DisableTeleportationSystem();
+            VRLaserController.Instance.ConfigureLaserVisuals();
         }
 
         if (Globals.isMenuOpen)

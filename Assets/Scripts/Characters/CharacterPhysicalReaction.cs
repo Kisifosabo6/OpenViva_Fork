@@ -152,7 +152,7 @@ public class CharacterPhysicalReaction : MonoBehaviour
     {
         if (animator == null) animator = GetComponentInChildren<Animator>();
 
-        // 1. Explicit search for OpenViva / Shinobu rig control bones first
+        // 1. Explicit search for OpenViva / Default rig control bones first
         Transform[] all = GetComponentsInChildren<Transform>(true);
         foreach (var t in all)
         {
@@ -733,7 +733,7 @@ public class CharacterPhysicalReaction : MonoBehaviour
             Transform twistUpper = pullingLeftHand ? leftUpperArmTwistBone : rightUpperArmTwistBone;
             Transform twistWrist = pullingLeftHand ? leftWristTwistBone : rightWristTwistBone;
 
-            // Solve Two-Bone IK so Shinobu's hand reaches out and holds the player's hand
+            // Solve Two-Bone IK so Default's hand reaches out and holds the player's hand
             SolveTwoBoneIK(pulledArm, pulledForearm, pulledHand, twistUpper, twistWrist, activePullTarget, pullingLeftHand, currentPullWeight);
 
             // Stabilize spine posture slightly towards the pull direction
@@ -1105,7 +1105,7 @@ public class CharacterPhysicalReaction : MonoBehaviour
         bool kDown = Input.GetKeyDown(KeyCode.K) || (UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.kKey.wasPressedThisFrame);
         bool rDown = Input.GetKeyDown(KeyCode.R) || (UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.rKey.wasPressedThisFrame);
 
-        // 'P' key: Pull Shinobu towards the main character
+        // 'P' key: Pull Default towards the main character
         if (pDown || (pHeld && !isPullActive && currentState == PhysicalState.Normal))
         {
             Vector3 pullTarget = GetPlayerPullTarget();
@@ -1117,7 +1117,7 @@ public class CharacterPhysicalReaction : MonoBehaviour
                 useLeftHand = distLeft < distRight;
             }
             BeginPull(useLeftHand, pullTarget);
-            Debug.Log($"[CharacterPhysicalReaction] P active: Leading Shinobu ({ (useLeftHand ? "left" : "right") } hand) towards player at {pullTarget}");
+            Debug.Log($"[CharacterPhysicalReaction] P active: Leading Default ({ (useLeftHand ? "left" : "right") } hand) towards player at {pullTarget}");
         }
         else if (pHeld && isPullActive)
         {
@@ -1133,14 +1133,14 @@ public class CharacterPhysicalReaction : MonoBehaviour
         // 'K' key: Knockdown
         if (kDown)
         {
-            Debug.Log("[CharacterPhysicalReaction] K pressed: Knocking down Shinobu into dynamic ragdoll.");
+            Debug.Log("[CharacterPhysicalReaction] K pressed: Knocking down Default into dynamic ragdoll.");
             TriggerKnockdown();
         }
 
         // 'R' key: Reset
         if (rDown)
         {
-            Debug.Log("[CharacterPhysicalReaction] R pressed: Resetting Shinobu to standing pose.");
+            Debug.Log("[CharacterPhysicalReaction] R pressed: Resetting Default to standing pose.");
             ResetToStanding();
         }
     }

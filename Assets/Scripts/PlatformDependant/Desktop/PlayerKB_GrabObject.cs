@@ -62,7 +62,7 @@ public class PlayerKB_GrabObject : MonoBehaviour
     {
         _player = FindFirstObjectByType<Player>();
 
-        // Find the player's hand objects within the player's hierarchy (avoid finding companion/doll bones like Shinobu!)
+        // Find the player's hand objects within the player's hierarchy (avoid finding companion/doll bones like Default!)
         if (_player != null)
         {
             _playerLeftHand = FindChildRecursive(_player.transform, "hand_l")?.gameObject;

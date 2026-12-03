@@ -1,4 +1,4 @@
-﻿#if UNITY_EDITOR || UNITY_ANDROID || UNITY_STANDALONE_WIN
+#if UNITY_EDITOR || UNITY_ANDROID || UNITY_STANDALONE_WIN
 
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -214,7 +214,7 @@ public class PlayerVR_GrabController : MonoBehaviour
                 leftHandGrab.isKinematicallyDriven = true;
                 Transform bestGripL = lWrist != null ? lWrist : (leftHandGrab.gripPoint != null ? leftHandGrab.gripPoint : lCtrl);
                 leftHandGrab.gripPoint = bestGripL;
-                // Pin visual grip point to VR wrist; prevent it from ever picking up Shinobu's hand
+                // Pin visual grip point to VR wrist; prevent it from ever picking up Default's hand
                 if (leftHandGrab.visualGripPoint == null || leftHandGrab.visualGripPoint.root != transform.root || leftHandGrab.visualGripPoint.name == "hand_l")
                 {
                     leftHandGrab.visualGripPoint = bestGripL;
@@ -253,7 +253,7 @@ public class PlayerVR_GrabController : MonoBehaviour
                 rightHandGrab.isKinematicallyDriven = true;
                 Transform bestGripR = rWrist != null ? rWrist : (rightHandGrab.gripPoint != null ? rightHandGrab.gripPoint : rCtrl);
                 rightHandGrab.gripPoint = bestGripR;
-                // Pin visual grip point to VR wrist; prevent it from ever picking up Shinobu's hand
+                // Pin visual grip point to VR wrist; prevent it from ever picking up Default's hand
                 if (rightHandGrab.visualGripPoint == null || rightHandGrab.visualGripPoint.root != transform.root || rightHandGrab.visualGripPoint.name == "hand_r")
                 {
                     rightHandGrab.visualGripPoint = bestGripR;
@@ -325,7 +325,6 @@ public class PlayerVR_GrabController : MonoBehaviour
         if (cc != null)
         {
             cc.radius = 0.12f;
-            cc.center = new Vector3(0f, cc.center.y, 0f);
         }
 
         var grav = GetComponentInChildren<UnityEngine.XR.Interaction.Toolkit.Locomotion.Gravity.GravityProvider>(true);
@@ -336,7 +335,7 @@ public class PlayerVR_GrabController : MonoBehaviour
         }
         if (grav != null)
         {
-            grav.updateCharacterControllerCenterEachFrame = false;
+            grav.updateCharacterControllerCenterEachFrame = true;
         }
 
         var transformer = GetComponentInChildren<UnityEngine.XR.Interaction.Toolkit.Locomotion.XRBodyTransformer>(true);
@@ -345,9 +344,9 @@ public class PlayerVR_GrabController : MonoBehaviour
             var pvr = GameObject.Find("PlayerVR") ?? GameObject.Find("Player")?.transform.Find("PlayerVR")?.gameObject;
             if (pvr != null) transformer = pvr.GetComponentInChildren<UnityEngine.XR.Interaction.Toolkit.Locomotion.XRBodyTransformer>(true);
         }
-        if (transformer != null)
+        if (transformer != null && transformer.bodyPositionEvaluator is VRFixedBodyPositionEvaluator)
         {
-            transformer.bodyPositionEvaluator = VRFixedBodyPositionEvaluator.SharedInstance;
+            transformer.bodyPositionEvaluator = ScriptableObject.CreateInstance<UnityEngine.XR.Interaction.Toolkit.Locomotion.UnderCameraBodyPositionEvaluator>();
         }
     }
 
@@ -687,7 +686,24 @@ public class PlayerVR_GrabController : MonoBehaviour
                 return;
             }
 
-            // 3. If hand is free, check nearby door handle or generic interactable
+            // 3. If laser is active on this hand, check UI first, then raycast for distant IInteractable (e.g. Mirror, Wardrobe)
+            bool isLeft = hand == leftHandGrab;
+            if (!hand.IsHolding && VRLaserController.Instance != null && VRLaserController.Instance.IsLaserActive(isLeft))
+            {
+                if (VRLaserController.Instance.IsHoveringUI(isLeft))
+                {
+                    return;
+                }
+
+                var laserInteractable = FindLaserInteractable(isLeft);
+                if (laserInteractable != null && laserInteractable.CanInteract)
+                {
+                    laserInteractable.Interact(gameObject);
+                    return;
+                }
+            }
+
+            // 4. If hand is free, check nearby door handle or generic interactable
             if (!hand.IsHolding)
             {
                 var nearbyHandle = FindNearbyDoorHandle(hand);
@@ -851,6 +867,37 @@ public class PlayerVR_GrabController : MonoBehaviour
             }
         }
         return bestInteractable;
+    }
+
+    IInteractable FindLaserInteractable(bool isLeft)
+    {
+        if (VRLaserController.Instance == null || !VRLaserController.Instance.TryGetLaserRay(isLeft, out Ray ray))
+        {
+            return null;
+        }
+
+        RaycastHit[] hits = Physics.RaycastAll(ray, VRLaserController.Instance.LaserMaxDistance, ~0, QueryTriggerInteraction.Collide);
+        if (hits == null || hits.Length == 0) return null;
+
+        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+
+        for (int i = 0; i < hits.Length; i++)
+        {
+            var col = hits[i].collider;
+            if (col == null) continue;
+            if (col.CompareTag("Player") || col.GetComponentInParent<CharacterController>() != null) continue;
+
+            var interactable = col.GetComponentInParent<IInteractable>();
+            if (interactable != null && !(interactable is PhysicsDoorHandle) && col.GetComponentInParent<GrabbableItem>() == null)
+            {
+                if (interactable.CanInteract)
+                {
+                    return interactable;
+                }
+            }
+        }
+
+        return null;
     }
 
     void UpdateHandleProximityHighlight(HandGrabSystem hand, ref PhysicsDoorHandle nearHandle, PhysicsDoorHandle currentlyHeld)

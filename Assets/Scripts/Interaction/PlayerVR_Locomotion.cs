@@ -30,7 +30,7 @@ public class PlayerVR_Locomotion : MonoBehaviour
     [Tooltip("Slim radius for the player CharacterController (matching openviva021 0.09m-0.12m)")]
     public float characterRadius = 0.12f;
     [Tooltip("Prevent CharacterController from dynamically following head into counters and furniture")]
-    public bool anchorBodyToOrigin = true;
+    public bool anchorBodyToOrigin = false;
 
     [Header("Comfort")]
     [Tooltip("Vignette intensity during movement (0 = off, 1 = full)")]

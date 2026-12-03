@@ -26,6 +26,7 @@ namespace Viva.Dolls
         public string currentCardName;
 
         public DollModel CurrentModel { get; set; }
+        public DollOutfit CurrentOutfit { get; set; }
         public readonly List<GameObject> createdBones = new List<GameObject>();
 
         private Mesh baseBodyMeshAsset;
