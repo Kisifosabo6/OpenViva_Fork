@@ -27,6 +27,7 @@ public class FarmPlot : MonoBehaviour
     public Action OnPurchaseFailed;
     public Action<bool> OnInRangeChanged;
     public Action<bool> OnSeedSelectionChanged;
+    public Action OnPlantingFailed;
 
     // Persistense
     [Header("Persistence")]
@@ -46,7 +47,9 @@ public class FarmPlot : MonoBehaviour
 
     // Runtime
     private bool _inRange = false;
-    private bool _isBusy = false;
+    private float _totalGrowTime = 0f;
+    private float _nextPhasePercent = 1f;
+    private const float PHASE_GAP = 0.25f;
 
     // Development
     private int _temp_playerFunds = 999999999/*0*/;
@@ -59,7 +62,7 @@ public class FarmPlot : MonoBehaviour
 
     private void OnEnable()
     {
-        if (CurrentState == PlotStates.None && _player != null) DetermineState();
+        if (CurrentState == PlotStates.None && _player != null) StartCoroutine(DetermineState());
     }
 
     private void Start()
@@ -67,6 +70,13 @@ public class FarmPlot : MonoBehaviour
         _player = FindFirstObjectByType<Player>();
         DetermineCropAmount();
         StartCoroutine(DetermineState());
+    }
+
+    private void Update()
+    {
+        if (TimeLeft > 0) TimeLeft -= Time.deltaTime;
+        if (TimeLeft < _totalGrowTime * _nextPhasePercent) SetPlantScales(1 - _nextPhasePercent);
+        if (TimeLeft <= 0 && CurrentState != PlotStates.Waiting) SetCurrentState(PlotStates.Waiting);
     }
 
     private void OnTriggerEnter(Collider other)
@@ -81,9 +91,12 @@ public class FarmPlot : MonoBehaviour
     private IEnumerator DetermineState()
     {
         yield return new WaitUntil(() => _initialLoadComplete);
+
         PlotStates state = PlotStates.None;
         if (!IsPurchased) state = PlotStates.Unpurchased;
-        else if (IsPurchased) state = PlotStates.Purchased;
+        if (IsPurchased) state = PlotStates.Purchased;
+        if (TimeLeft > 0) state = PlotStates.Growing;
+        if (TimeLeft <= 0 && _nextPhasePercent == 0) state = PlotStates.Waiting;
 
         if (state != CurrentState) SetCurrentState(state);
     }
@@ -101,6 +114,13 @@ public class FarmPlot : MonoBehaviour
 
             case PlotStates.Purchased:
                 IsPurchased = true;
+                CurrentCrop = 0;
+                break;
+
+            case PlotStates.Growing:
+                PlantCrops();
+                DetermineNextPhasePercent();
+                SetPlantScales(_nextPhasePercent);
                 break;
 
             default: break;
@@ -123,12 +143,16 @@ public class FarmPlot : MonoBehaviour
         if (validationFailed) Debug.LogWarning($"Crop amount inconsistency detected in plot {_plotID}");
     }
 
-    private void TryPurchase()
+    private void PurchaseActionPerformed()
     {
-        if (!_inRange) return;
+        if (!_inRange || IsPurchased) return;
 
         if (_temp_playerFunds < _price) OnPurchaseFailed?.Invoke();
-        else SetCurrentState(PlotStates.Purchased);
+        else
+        {
+            _temp_playerFunds -= _price;
+            SetCurrentState(PlotStates.Purchased);
+        }
     }
 
     private void ChangeSeedSelection(bool isRightInteraction)
@@ -140,6 +164,79 @@ public class FarmPlot : MonoBehaviour
         else return;
 
         OnSeedSelectionChanged?.Invoke(isRightInteraction);
+    }
+
+    private void PlantActionPerformed()
+    {
+        if (!_inRange || TimeLeft > 0) return;
+
+        if (CurrentCrop switch
+        {
+            CropTypes.Wheat => FarmManager.Instance.WheatSeeds,
+            CropTypes.Second => FarmManager.Instance.SecondSeeds,
+            CropTypes.Third => FarmManager.Instance.ThirdSeeds,
+            _ => 0
+        } 
+        < Yield / FarmManager.Instance.CropsPerSeed)
+        {
+            OnPlantingFailed?.Invoke();
+        }
+        else
+        {
+            SetCurrentState(PlotStates.Growing);
+
+            TimeLeft = _totalGrowTime;
+            _nextPhasePercent = 1f;
+            SetPlantScales(0.1f);
+        }
+    }
+
+    private void PlantCrops()
+    {
+        switch (CurrentCrop)
+        {
+            case CropTypes.Wheat:
+                FarmManager.Instance.WheatSeeds -= Yield / FarmManager.Instance.CropsPerSeed;
+                _totalGrowTime = FarmManager.Instance.WHEAT_GROW_TIME;
+                _wheatGroup.gameObject.SetActive(true);
+                break;
+
+            case CropTypes.Second:
+                FarmManager.Instance.SecondSeeds -= Yield / FarmManager.Instance.CropsPerSeed;
+                _totalGrowTime = FarmManager.Instance.SECOND_GROW_TIME;
+                _secondGroup.gameObject.SetActive(true);
+                break;
+
+            case CropTypes.Third:
+                FarmManager.Instance.ThirdSeeds -= Yield / FarmManager.Instance.CropsPerSeed;
+                _totalGrowTime = FarmManager.Instance.THIRD_GROW_TIME;
+                _thirdGroup.gameObject.SetActive(true);
+                break;
+
+            default: break;
+        }
+    }
+
+    private void SetPlantScales(float scale)
+    {
+        switch (CurrentCrop)
+        {
+            case CropTypes.Wheat:
+                _wheatGroup.SetPlantScales(scale);
+                break;
+
+            case CropTypes.Second:
+                _secondGroup.SetPlantScales(scale);
+                break;
+
+            case CropTypes.Third:
+                _thirdGroup.SetPlantScales(scale);
+                break;
+
+            default: break;
+        }
+
+        _nextPhasePercent = Mathf.Clamp01(_nextPhasePercent -= PHASE_GAP);
     }
 
     private void OnTriggerExit(Collider other)
@@ -163,12 +260,13 @@ public class FarmPlot : MonoBehaviour
         switch (CurrentState)
         {
             case PlotStates.Unpurchased:
-                _player.Controls.Viva.UniversalInteractHold.performed += context => TryPurchase();
+                _player.Controls.Viva.UniversalInteractHold.performed += context => PurchaseActionPerformed();
                 break;
 
             case PlotStates.Purchased:
                 _player.Controls.Viva.InteractLeft.performed += context => ChangeSeedSelection(false);
                 _player.Controls.Viva.InteractRight.performed += context => ChangeSeedSelection(true);
+                _player.Controls.Viva.UniversalInteractHold.performed += context => PlantActionPerformed();
                 break;
 
             default: break;
@@ -180,16 +278,27 @@ public class FarmPlot : MonoBehaviour
         switch (CurrentState)
         {
             case PlotStates.Unpurchased: 
-                _player.Controls.Viva.UniversalInteractHold.performed -= context => TryPurchase(); 
+                _player.Controls.Viva.UniversalInteractHold.performed -= context => PurchaseActionPerformed(); 
                 break;
 
             case PlotStates.Purchased:
                 _player.Controls.Viva.InteractLeft.performed -= context => ChangeSeedSelection(false);
                 _player.Controls.Viva.InteractRight.performed -= context => ChangeSeedSelection(true);
+                _player.Controls.Viva.UniversalInteractHold.performed -= context => PlantActionPerformed();
                 break;
 
            default: break;
         }
+    }
+
+    private void DetermineNextPhasePercent()
+    {
+        float num = 0;
+        while (num < TimeLeft / _totalGrowTime)
+        {
+            num += PHASE_GAP;
+        }
+        _nextPhasePercent = num;
     }
     #endregion
 
@@ -262,7 +371,7 @@ public class FarmPlot : MonoBehaviour
 
         _isLoading = true;
 
-        if (!_isBusy) CurrentCrop = (CropTypes)1;
+        if (TimeLeft <= 0) CurrentCrop = 0;
 
         Plot data = new()
         {

@@ -19,11 +19,15 @@ public class PlotCanvas : MonoBehaviour
     [SerializeField] private GameObject _noSeedsText;
 
     [Header("Growing State")]
-    [SerializeField] private GameObject _growingText;
+    [SerializeField] private GameObject _growingStaticObjects;
+
+    [Header("Waiting State")]
+    [SerializeField] private GameObject _waitingStaticObjects;
 
     private FarmPlot _parentPlot;
     private float _messageDuration = 2f;
     private bool _purchaseFailed = false;
+    private bool _plantingFailed = false;
 
     private void OnEnable()
     {
@@ -42,6 +46,7 @@ public class PlotCanvas : MonoBehaviour
         _parentPlot.OnPurchaseFailed += PurchaseFailed;
         _parentPlot.OnInRangeChanged += value => SetActive(value);
         _parentPlot.OnSeedSelectionChanged += value => MoveFruitImage(value);
+        _parentPlot.OnPlantingFailed += PlantingFailed;
     }
 
     private void SetActive(bool setActive)
@@ -55,6 +60,8 @@ public class PlotCanvas : MonoBehaviour
         {
             case PlotData.PlotStates.Unpurchased: EnterUnpurchasedState(); break;
             case PlotData.PlotStates.Purchased: EnterPurchasedState(); break;
+            case PlotData.PlotStates.Growing: EnterGrowingState(); break;
+            case PlotData.PlotStates.Waiting: EnterWaitingState(); break;
             default: break;
         }
     }
@@ -69,11 +76,6 @@ public class PlotCanvas : MonoBehaviour
         _priceText.SetText($"{_parentPlot.Price} Taill");
     }
 
-    private void PurchaseFailed()
-    {
-        StartCoroutine(PurchaseFailedCoroutine());
-    }
-
     private void EnterPurchasedState()
     {
         _purchaseText.gameObject.SetActive(false);
@@ -85,6 +87,11 @@ public class PlotCanvas : MonoBehaviour
         _seedText.gameObject.SetActive(true);
         _fruitSprite.anchoredPosition = Vector2.right * 25;
         SetSeedsHeld();
+    }
+
+    private void PurchaseFailed()
+    {
+        StartCoroutine(PurchaseFailedCoroutine());
     }
 
     private IEnumerator PurchaseFailedCoroutine()
@@ -119,11 +126,36 @@ public class PlotCanvas : MonoBehaviour
         else _seedText.color = Color.white;
     }
 
+    private void PlantingFailed()
+    {
+        StartCoroutine(PlantingFailedCoroutine());
+    }
+
+    private IEnumerator PlantingFailedCoroutine()
+    {
+        if (_plantingFailed) yield break;
+
+        _plantingFailed = true;
+        _noSeedsText.SetActive(true);
+        yield return new WaitForSeconds(_messageDuration);
+        _noSeedsText.SetActive(false);
+        _plantingFailed = false;
+    }
+
     private void EnterGrowingState()
     {
         _purchasedStaticObjects.SetActive(false);
         _fruitSprite.gameObject.SetActive(false);
         _seedText.gameObject.SetActive(false);
+
+        _growingStaticObjects.SetActive(true);
+    }
+
+    private void EnterWaitingState()
+    {
+        _growingStaticObjects.SetActive(false);
+
+        _waitingStaticObjects.SetActive(true);
     }
 
     private void RemoveListeners()
