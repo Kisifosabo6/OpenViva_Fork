@@ -69,6 +69,7 @@ public class BlendshapeTranslator : MonoBehaviour
     private readonly Dictionary<(SkinnedMeshRenderer, int), float> _accumulatedWeights = new();
 
     private SkinnedMeshRenderer _proxyRenderer;
+    private SkinnedMeshRenderer _faceProxyRenderer;
     private SkinnedMeshRenderer _proxyOverride;
     private SkinnedMeshRenderer _secondaryProxyOverride;
     private float _nextBlinkTime;
@@ -208,6 +209,11 @@ public class BlendshapeTranslator : MonoBehaviour
     private float GetCombinedProxyWeight(int canonicalIndex, SkinnedMeshRenderer baseProxy)
     {
         float w = baseProxy != null ? baseProxy.GetBlendShapeWeight(canonicalIndex) : 0f;
+        if (_proxyOverride == null && _faceProxyRenderer != null)
+        {
+            float faceW = _faceProxyRenderer.GetBlendShapeWeight(canonicalIndex);
+            if (Mathf.Abs(faceW) > Mathf.Abs(w)) w = faceW;
+        }
         if (_secondaryProxyOverride != null)
         {
             float sec = _secondaryProxyOverride.GetBlendShapeWeight(canonicalIndex);
@@ -220,7 +226,7 @@ public class BlendshapeTranslator : MonoBehaviour
     {
         SkinnedMeshRenderer activeProxy = _proxyOverride != null ? _proxyOverride : _proxyRenderer;
         var parts = new List<string>();
-        if (activeProxy != null || _secondaryProxyOverride != null)
+        if (activeProxy != null || _faceProxyRenderer != null || _secondaryProxyOverride != null)
         {
             for (int i = 0; i < CanonicalSourceKeys.Length; i++)
             {
@@ -253,7 +259,7 @@ public class BlendshapeTranslator : MonoBehaviour
         {
             foreach (var smr in GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
-                if (smr != null && smr != _proxyRenderer && smr.sharedMesh != null &&
+                if (smr != null && smr != _proxyRenderer && smr != _faceProxyRenderer && smr.sharedMesh != null &&
                     smr.sharedMesh.blendShapeCount > 0 && smr.sharedMesh.name != "BlendshapeProxyMesh")
                 {
                     return true;
@@ -324,7 +330,8 @@ public class BlendshapeTranslator : MonoBehaviour
         float happySuppressR = 1f - Mathf.Clamp01(happyR / 100f);
 
         SkinnedMeshRenderer activeProxy = _proxyOverride != null ? _proxyOverride : _proxyRenderer;
-        if (activeProxy != null || _secondaryProxyOverride != null)
+        bool hasAnyProxy = activeProxy != null || _faceProxyRenderer != null || _secondaryProxyOverride != null;
+        if (hasAnyProxy)
         {
             for (int i = 0; i < CanonicalSourceKeys.Length; i++)
             {
@@ -364,9 +371,27 @@ public class BlendshapeTranslator : MonoBehaviour
             }
         }
 
-        // Apply all mapped blendshape indices (resetting unreferenced mapped indices to 0)
+        // If this is a native NEB/ARKit character with no active proxy override or explicit source weights,
+        // preserve Animator-driven blendshapes and only apply procedural blink when active.
+        bool isNativeArkitDirectMode = _proxyOverride == null && _secondaryProxyOverride == null &&
+                                       _faceProxyRenderer == null && _sourceWeights.Count == 0 &&
+                                       HasShapeKey("jawOpen") && HasShapeKey("eyeBlinkLeft");
+
+        // Apply all mapped blendshape indices (resetting unreferenced mapped indices to 0 when translating)
         foreach (var entry in _renderers)
         {
+            if (isNativeArkitDirectMode)
+            {
+                foreach (var kvp in _accumulatedWeights)
+                {
+                    if (kvp.Key.Item1 == entry.renderer)
+                    {
+                        entry.renderer.SetBlendShapeWeight(kvp.Key.Item2, Mathf.Clamp(kvp.Value, -100f, 100f));
+                    }
+                }
+                continue;
+            }
+
             foreach (var mapped in _translationTable.Values)
             {
                 for (int i = 0; i < mapped.Length; i++)
@@ -386,7 +411,7 @@ public class BlendshapeTranslator : MonoBehaviour
         float w = 0f;
         if (_sourceWeights.TryGetValue(key, out float explicitW)) w = Mathf.Max(w, explicitW);
         SkinnedMeshRenderer activeProxy = _proxyOverride != null ? _proxyOverride : _proxyRenderer;
-        if (activeProxy != null || _secondaryProxyOverride != null)
+        if (activeProxy != null || _faceProxyRenderer != null || _secondaryProxyOverride != null)
         {
             int idx = Array.IndexOf(CanonicalSourceKeys, key);
             if (idx >= 0) w = Mathf.Max(w, GetCombinedProxyWeight(idx, activeProxy));
@@ -435,7 +460,7 @@ public class BlendshapeTranslator : MonoBehaviour
         _renderers.Clear();
         foreach (SkinnedMeshRenderer smr in GetComponentsInChildren<SkinnedMeshRenderer>(true))
         {
-            if (smr == _proxyRenderer) continue;
+            if (smr == _proxyRenderer || smr == _faceProxyRenderer) continue;
             if (smr.sharedMesh == null || smr.sharedMesh.blendShapeCount == 0) continue;
             if (smr.sharedMesh.name == "BlendshapeProxyMesh") continue;
 
@@ -459,26 +484,31 @@ public class BlendshapeTranslator : MonoBehaviour
     }
 
     /// <summary>
-    /// Creates a hidden proxy SkinnedMeshRenderer named "body" under the Animator root
-    /// so Unity's Animator writes Default/Doll blendshape curves to it for live translation.
+    /// Creates hidden proxy SkinnedMeshRenderers ("body" for Doll clips, "Face" for NEB clips)
+    /// under the Animator root so Unity's Animator writes blendshape curves to them for live translation.
     /// </summary>
     private void SetupAnimationProxy()
     {
-        if (HasShapeKey("jawDown") && HasShapeKey("upperEyelid_l")) return;
-
         Animator anim = GetComponentInChildren<Animator>(true);
         Transform animRoot = anim != null ? anim.transform : transform;
-        if (animRoot.Find("body") != null) return;
 
-        _proxyRenderer = CreateProxyRenderer(animRoot);
+        if ((!HasShapeKey("jawDown") || !HasShapeKey("upperEyelid_l")) && animRoot.Find("body") == null)
+        {
+            _proxyRenderer = CreateProxyRenderer(animRoot, "body");
+        }
+
+        if ((!HasShapeKey("jawOpen") || !HasShapeKey("eyeBlinkLeft")) && animRoot.Find("Face") == null)
+        {
+            _faceProxyRenderer = CreateProxyRenderer(animRoot, "Face");
+        }
     }
 
     /// <summary>
-    /// Creates a hidden SkinnedMeshRenderer named "body" with all canonical Doll shape keys.
+    /// Creates a hidden SkinnedMeshRenderer with all canonical Doll + ARKit shape keys.
     /// </summary>
-    public static SkinnedMeshRenderer CreateProxyRenderer(Transform parent)
+    public static SkinnedMeshRenderer CreateProxyRenderer(Transform parent, string objectName = "body")
     {
-        GameObject proxyGo = new("body");
+        GameObject proxyGo = new(objectName);
         proxyGo.transform.SetParent(parent, false);
         proxyGo.hideFlags = HideFlags.HideInHierarchy;
 
