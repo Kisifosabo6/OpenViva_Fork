@@ -224,6 +224,9 @@ public class DesktopHandDriver : MonoBehaviour
         {
             leftHandGrab.visualGripPoint = leftHandVisual;
             leftHandGrab.gripPoint = leftHandVisual;
+            leftHandGrab.visualWristBone = leftWristBone;
+            if (leftHandGrab.handAnimator == null && leftWristBone != null)
+                leftHandGrab.handAnimator = leftWristBone.GetComponentInChildren<HandAnimator>();
             leftHandGrab.isKinematicallyDriven = false;
             leftHandGrab.OnItemGrabbed -= OnLeftGrabbed;
             leftHandGrab.OnItemGrabbed += OnLeftGrabbed;
@@ -234,6 +237,9 @@ public class DesktopHandDriver : MonoBehaviour
         {
             rightHandGrab.visualGripPoint = rightHandVisual;
             rightHandGrab.gripPoint = rightHandVisual;
+            rightHandGrab.visualWristBone = rightWristBone;
+            if (rightHandGrab.handAnimator == null && rightWristBone != null)
+                rightHandGrab.handAnimator = rightWristBone.GetComponentInChildren<HandAnimator>();
             rightHandGrab.isKinematicallyDriven = false;
             rightHandGrab.OnItemGrabbed -= OnRightGrabbed;
             rightHandGrab.OnItemGrabbed += OnRightGrabbed;
@@ -621,6 +627,8 @@ public class DesktopHandDriver : MonoBehaviour
         if (leftHandGrab != null && leftHandGrab.HeldItem != null && col.transform.IsChildOf(leftHandGrab.HeldItem.transform)) return true;
         if (rightHandGrab != null && rightHandGrab.HeldItem != null && col.transform.IsChildOf(rightHandGrab.HeldItem.transform)) return true;
         if (col.GetComponentInParent<CharacterController>() != null) return true;
+        if (col.GetComponentInParent<CharacterAI>() != null) return true;
+        if (col.GetComponentInParent<CharacterInteractable>() != null) return true;
         if (col.transform.IsChildOf(transform)) return true;
         return false;
     }

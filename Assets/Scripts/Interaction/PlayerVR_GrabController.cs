@@ -221,6 +221,8 @@ public class PlayerVR_GrabController : MonoBehaviour
                 }
                 if (leftHandGrab.grabRadius < 0.25f) leftHandGrab.grabRadius = 0.25f;
                 if (leftHandGrab.grabRayDistance < 0.35f) leftHandGrab.grabRayDistance = 0.35f;
+                leftHandGrab.visualWristBone = leftVisualBase != null ? leftVisualBase : lWrist;
+                if (leftHandGrab.handAnimator == null) leftHandGrab.handAnimator = leftHandAnimator;
             }
         }
 
@@ -260,6 +262,8 @@ public class PlayerVR_GrabController : MonoBehaviour
                 }
                 if (rightHandGrab.grabRadius < 0.25f) rightHandGrab.grabRadius = 0.25f;
                 if (rightHandGrab.grabRayDistance < 0.35f) rightHandGrab.grabRayDistance = 0.35f;
+                rightHandGrab.visualWristBone = rightVisualBase != null ? rightVisualBase : rWrist;
+                if (rightHandGrab.handAnimator == null) rightHandGrab.handAnimator = rightHandAnimator;
             }
         }
 

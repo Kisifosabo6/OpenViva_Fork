@@ -326,6 +326,11 @@ public class RagdollSpawner : MonoBehaviour
             newChar.AddComponent<BlendshapeTranslator>();
         }
 
+        if (!newChar.TryGetComponent<Viva.Characters.Interactions.CharacterInteractionManager>(out _))
+        {
+            newChar.AddComponent<Viva.Characters.Interactions.CharacterInteractionManager>();
+        }
+
         Debug.Log($"Ragdoll fully auto-setup on {newChar.name}");
     }
 

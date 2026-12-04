@@ -157,6 +157,11 @@ public class CharacterAI : MonoBehaviour
         CacheBlendShapes();
         LoadVoiceClipsIfEmpty();
         EnsureMeshRenderersActiveAndUpdated();
+
+        if (!TryGetComponent<Viva.Characters.Interactions.CharacterInteractionManager>(out _))
+        {
+            gameObject.AddComponent<Viva.Characters.Interactions.CharacterInteractionManager>();
+        }
     }
 
     public void EnsureMeshRenderersActiveAndUpdated()
@@ -201,6 +206,10 @@ public class CharacterAI : MonoBehaviour
         AutoDetectBones();
         CacheBlendShapes();
         EnsureMeshRenderersActiveAndUpdated();
+        if (TryGetComponent<Viva.Characters.Interactions.CharacterInteractionManager>(out var interactionMgr))
+        {
+            interactionMgr.RefreshInteractions();
+        }
     }
 
     public void InitializeLocomotionAnimation()
@@ -858,6 +867,11 @@ public class CharacterAI : MonoBehaviour
     {
         yield return new WaitForSeconds(2.5f);
         ReturnToLocomotion();
+    }
+
+    public void TriggerHappySmile(float duration = 3.5f)
+    {
+        happyTimer = Mathf.Max(happyTimer, duration);
     }
 
     public void TriggerHeadpat()

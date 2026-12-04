@@ -15,6 +15,10 @@ public class HandGrabSystem : MonoBehaviour
     public Transform gripPoint;
     [Tooltip("Visual hand bone (hand_l / hand_r) where held items are visually parented")]
     public Transform visualGripPoint;
+    [Tooltip("Visual wrist transform driven by DesktopHandDriver or VR controller")]
+    public Transform visualWristBone;
+    [Tooltip("Optional HandAnimator for gesture poses during character interactions")]
+    public HandAnimator handAnimator;
     public Collider handCollider;
 
     [Header("Hand Physics (old values: mass=5, gravity=false)")]
@@ -46,6 +50,10 @@ public class HandGrabSystem : MonoBehaviour
     // State
     public GrabbableItem HeldItem { get; private set; }
     public bool IsHolding => HeldItem != null;
+    public bool IsInCharacterInteraction { get; set; }
+    public Vector3 HandVelocity => HandRigidbody != null ? HandRigidbody.linearVelocity : Vector3.zero;
+    public Transform EffectiveVisualWrist => visualWristBone != null ? visualWristBone : (handAnimator != null && handAnimator.wrist != null ? handAnimator.wrist : transform);
+    public Transform EffectiveTargetBone => visualGripPoint != null ? visualGripPoint : (gripPoint != null ? gripPoint : transform);
     private Rigidbody _handRigidbody;
     public Rigidbody HandRigidbody
     {
