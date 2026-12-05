@@ -21,7 +21,7 @@ namespace Viva.Characters.Interactions
         [Tooltip("Minimum local Y on headBone required to begin a headpat")]
         [SerializeField] private float minEntryLocalY = 0.02f;
         [Tooltip("Extra distance beyond head surface before releasing the headpat")]
-        [SerializeField] private float releaseDistanceMargin = 0.14f;
+        [SerializeField] private float releaseDistanceMargin = 0.45f;
 
         [Header("Blend & Force Tuning (openviva021 values)")]
         [SerializeField] private float blendInDuration = 0.8f;
@@ -391,11 +391,15 @@ namespace Viva.Characters.Interactions
                 headpatProperCooldownMult = 1f;
                 headpatProper = Mathf.Max(headpatProper - dt * 4.0f * headpatProperCooldownMult, 0f);
 
-                headpatRoughnessTolerance -= dt;
-                if (headpatRoughnessTolerance < 0f)
+                // Don't penalize initial contact velocity while still blending in
+                if (headpatBlend >= 0.8f)
                 {
-                    StopHeadpat("stand_headpat_angry_brush_away", 1.0f);
-                    return;
+                    headpatRoughnessTolerance -= dt;
+                    if (headpatRoughnessTolerance < 0f)
+                    {
+                        StopHeadpat("stand_headpat_angry_brush_away", 1.0f);
+                        return;
+                    }
                 }
             }
             else if (forceMag > softPatThreshold)
@@ -486,8 +490,8 @@ namespace Viva.Characters.Interactions
                 return;
             }
 
-            // Exit if the player's hand drops below the head center equator
-            if (Vector3.Dot(sourceTargetBone.position - headCenter, headBone.up) < -0.05f && headpatBlend >= 0.99f)
+            // Exit if the player's hand drops well below the head (chin/chest level)
+            if (Vector3.Dot(sourceTargetBone.position - headCenter, headBone.up) < -0.25f && headpatBlend >= 0.99f)
             {
                 StopHeadpat("stand_headpat_happy_wanted_more", 0.25f);
                 return;
