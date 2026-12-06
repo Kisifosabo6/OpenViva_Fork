@@ -86,6 +86,28 @@ namespace Viva.Characters.Interactions
         private void CacheBonesAndAnimatorParams()
         {
             var anim = Manager.Animator;
+            if (anim != null &&
+                Manager.DollInstance == null && Manager.TryGetComponent<VivaCharacter>(out _) &&
+                (anim.runtimeAnimatorController == null ||
+                 (anim.runtimeAnimatorController.name != "VivaHeadpatOverride" &&
+                  !(anim.runtimeAnimatorController is AnimatorOverrideController))))
+            {
+                var vivaOverride = Resources.Load<RuntimeAnimatorController>("Animation/VivaHeadpatOverride");
+                if (vivaOverride != null)
+                {
+                    anim.runtimeAnimatorController = vivaOverride;
+                }
+            }
+
+            // DefaultDoll.prefab has its facial blendshapes on "head" instead of "body",
+            // so attach BlendshapeTranslator to bridge DollAC "body" curves to "head".
+            if (anim != null && Manager.DollInstance != null &&
+                anim.GetComponent<BlendshapeTranslator>() == null &&
+                Manager.GetComponentInChildren<BlendshapeTranslator>(true) == null)
+            {
+                anim.gameObject.AddComponent<BlendshapeTranslator>();
+            }
+
             if (anim != null && anim.isHuman)
             {
                 if (headBone == null) headBone = anim.GetBoneTransform(HumanBodyBones.Head);
@@ -266,7 +288,7 @@ namespace Viva.Characters.Interactions
             switchedToLoop = false;
             pendingReturnToLocomotionAt = -1f;
 
-            CrossFadeAnim3Layer("stand_headpat_happy_start", "stand_happy_loop", "stand_headpat_happy_start", 0.2f);
+            CrossFadeAnim3Layer("stand_headpat_happy_start", "stand_headpat_happy_start", "stand_headpat_happy_start", 0.2f);
             MarkStarted();
         }
 
@@ -367,7 +389,7 @@ namespace Viva.Characters.Interactions
             if (!switchedToLoop && Time.time - headpatStartTime >= 0.35f)
             {
                 switchedToLoop = true;
-                CrossFadeAnim3Layer("stand_headpat_happy_loop", "stand_happy_loop", "stand_headpat_happy_loop", 0.25f);
+                CrossFadeAnim3Layer("stand_headpat_happy_loop", "stand_headpat_happy_loop", "stand_headpat_happy_loop", 0.25f);
             }
 
             RespondToHeadpatForces(dt);
@@ -422,7 +444,7 @@ namespace Viva.Characters.Interactions
                     if (!hasSucceededThisSession && headpatProperTotal > properSuccessSeconds)
                     {
                         hasSucceededThisSession = true;
-                        CrossFadeAnim3Layer("stand_headpat_climax_to_happy", "stand_happy_loop", "stand_headpat_climax_to_happy", 0.2f);
+                        CrossFadeAnim3Layer("stand_headpat_climax_to_happy", "stand_headpat_climax_to_happy", "stand_headpat_climax_to_happy", 0.2f);
                         if (Manager.CharacterAI != null)
                         {
                             Manager.CharacterAI.TriggerHappySmile(4.0f);

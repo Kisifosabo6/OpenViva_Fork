@@ -34,6 +34,8 @@ public class NavAgentController : MonoBehaviour
 
     private NavMeshAgent _agent;
     private Animator _animator;
+    private bool _hasVelocityXParam;
+    private RuntimeAnimatorController _cachedController;
     private Vector3[] _cornerBuffer = new Vector3[64];
 
     private Vector3 _lastTargetPosition;
@@ -43,6 +45,22 @@ public class NavAgentController : MonoBehaviour
     {
         _agent = GetComponent<NavMeshAgent>();
         _animator = GetComponent<Animator>();
+        CacheAnimatorParams();
+    }
+
+    private void CacheAnimatorParams()
+    {
+        _hasVelocityXParam = false;
+        _cachedController = _animator != null ? _animator.runtimeAnimatorController : null;
+        if (_cachedController == null) return;
+        foreach (var p in _animator.parameters)
+        {
+            if (p.nameHash == VelocityXHash)
+            {
+                _hasVelocityXParam = true;
+                break;
+            }
+        }
     }
 
     void Start()
@@ -58,8 +76,16 @@ public class NavAgentController : MonoBehaviour
         // Update the "VelocityX" animator parameter while moving
         if (_animator != null && _agent != null)
         {
+            if (_animator.runtimeAnimatorController != _cachedController)
+            {
+                CacheAnimatorParams();
+            }
+
             float velocityX = _agent.velocity.magnitude > 0.1f ? 1f : 0f;
-            _animator.SetFloat(VelocityXHash, velocityX);
+            if (_hasVelocityXParam)
+            {
+                _animator.SetFloat(VelocityXHash, velocityX);
+            }
 
             if (velocityX > 0.1 && !_agent.pathPending)
             {

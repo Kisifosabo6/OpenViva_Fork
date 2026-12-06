@@ -380,9 +380,19 @@ public class RagdollSpawner : MonoBehaviour
 
         if (animatorController != null)
         {
-            animator.runtimeAnimatorController = animatorController;
+            RuntimeAnimatorController controllerToUse = animatorController;
+            if (characterRoot.GetComponent<Viva.Dolls.DollInstance>() == null)
+            {
+                RuntimeAnimatorController vivaOverride = Resources.Load<RuntimeAnimatorController>("Animation/VivaHeadpatOverride");
+                if (vivaOverride != null)
+                {
+                    controllerToUse = vivaOverride;
+                }
+            }
+
+            animator.runtimeAnimatorController = controllerToUse;
             animator.applyRootMotion = false;
-            Debug.Log($"[Chara Loader] Assigned Animator Controller: {animatorController}");
+            Debug.Log($"[Chara Loader] Assigned Animator Controller: {controllerToUse}");
         }
         else
         {

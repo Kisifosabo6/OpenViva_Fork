@@ -43,66 +43,60 @@ namespace OpenViva.Dev
                 // Eyelids / Blinking
                 ["upperEyelid_l"] = new[] { new ArkitTarget("eyeBlinkLeft", 1f) },
                 ["upperEyelid_r"] = new[] { new ArkitTarget("eyeBlinkRight", 1f) },
-                ["lowerEyelid_l"] = new[] { new ArkitTarget("eyeSquintLeft", 0.35f) },
-                ["lowerEyelid_r"] = new[] { new ArkitTarget("eyeSquintRight", 0.35f) },
 
                 // Happy eyes
-                ["happyClosedEyelids"] = new[]
-                {
-                    new ArkitTarget("eyeBlinkLeft", 0.7f),
-                    new ArkitTarget("eyeBlinkRight", 0.7f),
-                    new ArkitTarget("cheekSquintLeft", 0.6f),
-                    new ArkitTarget("cheekSquintRight", 0.6f)
-                },
-                ["happyClosedEyelid_l"] = new[]
-                {
-                    new ArkitTarget("eyeBlinkLeft", 0.7f),
-                    new ArkitTarget("cheekSquintLeft", 0.6f)
-                },
-                ["happyClosedEyelid_r"] = new[]
-                {
-                    new ArkitTarget("eyeBlinkRight", 0.7f),
-                    new ArkitTarget("cheekSquintRight", 0.6f)
-                },
+                ["happyClosedEyelids"] = new[] { new ArkitTarget("Fcl_EYE_Joy", 1f) },
+                ["happyClosedEyelid_l"] = new[] { new ArkitTarget("Fcl_EYE_Joy", 0.5f) },
+                ["happyClosedEyelid_r"] = new[] { new ArkitTarget("Fcl_EYE_Joy", 0.5f) },
+
+                // Lower eyelids
+                ["lowerEyelid_l"] = new[] { new ArkitTarget("eyeSquint_LowerUp_L", 0.5f) },
+                ["lowerEyelid_r"] = new[] { new ArkitTarget("eyeSquint_LowerUp_R", 0.5f) },
 
                 // Angry / Sad eyes & brows
-                ["madEye_l"] = new[] { new ArkitTarget("eyeSquintLeft", 0.8f) },
-                ["madEye_r"] = new[] { new ArkitTarget("eyeSquintRight", 0.8f) },
-                ["madEyebrow_l"] = new[] { new ArkitTarget("browDownLeft", 1f) },
-                ["madEyebrow_r"] = new[] { new ArkitTarget("browDownRight", 1f) },
-                ["sadEyebrow_l"] = new[] { new ArkitTarget("browInnerUp", 0.7f) },
-                ["sadEyebrow_r"] = new[] { new ArkitTarget("browInnerUp", 0.7f) },
+                ["madEye_l"] = new[]
+                {
+                    new ArkitTarget("Fcl_EYE_Angry L", 1f),
+                    new ArkitTarget("eyeSquintLeft", 0.4f)
+                },
+                ["madEye_r"] = new[]
+                {
+                    new ArkitTarget("Fcl_EYE_Angry R", 1f),
+                    new ArkitTarget("eyeSquintRight", 0.4f)
+                },
+                ["madEyebrow_l"] = new[] { new ArkitTarget("Fcl_BRW_Angry_L", 1f) },
+                ["madEyebrow_r"] = new[] { new ArkitTarget("Fcl_BRW_Angry_R", 1f) },
+                ["sadEyebrow_l"] = new[] { new ArkitTarget("Fcl_BRW_Sorrow", 1f) },
+                ["sadEyebrow_r"] = new[] { new ArkitTarget("Fcl_BRW_Sorrow", 1f) },
 
                 // Mouth / Lips / Jaw
-                ["jawDown"] = new[] { new ArkitTarget("jawOpen", 1f) },
-                ["platysma"] = new[]
-                {
-                    new ArkitTarget("jawOpen", 0.35f),
-                    new ArkitTarget("mouthStretchLeft", 0.3f),
-                    new ArkitTarget("mouthStretchRight", 0.3f)
-                },
+                ["jawDown"] = new[] { new ArkitTarget("jawOpen", 0.7f) },
+                ["platysma"] = new[] { new ArkitTarget("Fcl_MTH_Large", 0.6f) },
                 ["smile_l"] = new[] { new ArkitTarget("mouthSmileLeft", 1f) },
                 ["smile_r"] = new[] { new ArkitTarget("mouthSmileRight", 1f) },
-                ["upperLip_l"] = new[] { new ArkitTarget("mouthUpperUpLeft", 1f) },
-                ["upperLip_r"] = new[] { new ArkitTarget("mouthUpperUpRight", 1f) },
+                ["upperLip_l"] = new[]
+                {
+                    new ArkitTarget("mouthSmileLeft", 0.4f),
+                    new ArkitTarget("mouthFrownLeft", 0.4f)
+                },
+                ["upperLip_r"] = new[]
+                {
+                    new ArkitTarget("mouthSmileRight", 0.4f),
+                    new ArkitTarget("mouthFrownRight", 0.4f)
+                },
                 ["lowerLip_l"] = new[] { new ArkitTarget("mouthLowerDownLeft", 1f) },
                 ["lowerLip_r"] = new[] { new ArkitTarget("mouthLowerDownRight", 1f) },
                 ["frown_l"] = new[] { new ArkitTarget("mouthFrownLeft", 1f) },
                 ["frown_r"] = new[] { new ArkitTarget("mouthFrownRight", 1f) },
-                ["puckerLips"] = new[] { new ArkitTarget("mouthPucker", 1f) },
-                ["centerLip"] = new[] { new ArkitTarget("mouthFunnel", 0.6f) },
-                ["cheek_l"] = new[] { new ArkitTarget("cheekPuff", 0.5f) },
-                ["cheek_r"] = new[] { new ArkitTarget("cheekPuff", 0.5f) },
-                ["showBotTeeth"] = new[]
+                ["puckerLips"] = new[] { new ArkitTarget("Fcl_MTH_U", 1f) },
+                ["centerLip"] = new[]
                 {
-                    new ArkitTarget("mouthLowerDownLeft", 0.5f),
-                    new ArkitTarget("mouthLowerDownRight", 0.5f)
+                    new ArkitTarget("Fcl_MTH_Small", 0.3f),
+                    new ArkitTarget("Fcl_MTH_Sorrow", 0.3f)
                 },
-                ["pupilShrink"] = new[]
-                {
-                    new ArkitTarget("eyeWideLeft", 0.5f),
-                    new ArkitTarget("eyeWideRight", 0.5f)
-                },
+                ["cheek_l"] = new[] { new ArkitTarget("cheekPuff", 1f) },
+                ["cheek_r"] = new[] { new ArkitTarget("cheekPuff", 1f) },
+                ["pupilShrink"] = new[] { new ArkitTarget("Eye_Iris_Shrink", 1f) },
 
                 // Eye Look (positive and negative directions)
                 ["ANIM_EYE_RIGHT_l"] = new[]
@@ -357,6 +351,23 @@ namespace OpenViva.Dev
             return dstClip;
         }
 
+        private static void EnsureAssetFolderExists(string folderPath)
+        {
+            if (string.IsNullOrEmpty(folderPath) || AssetDatabase.IsValidFolder(folderPath)) return;
+            string normalized = folderPath.Replace('\\', '/').TrimEnd('/');
+            string[] parts = normalized.Split('/');
+            string current = parts[0];
+            for (int i = 1; i < parts.Length; i++)
+            {
+                string next = current + "/" + parts[i];
+                if (!AssetDatabase.IsValidFolder(next))
+                {
+                    AssetDatabase.CreateFolder(current, parts[i]);
+                }
+                current = next;
+            }
+        }
+
         private static string SanitizeFileName(string name)
         {
             foreach (char c in Path.GetInvalidFileNameChars())
@@ -485,8 +496,17 @@ namespace OpenViva.Dev
                             : defaultArmatureName;
                     }
 
-                    string destPath = $"{TargetFolder}/{srcClip.name}.anim";
-                    AnimationClip nebClip = BakeToNebClip(srcClip, tempRoot, poseHandler);
+                    string relPath = srcPath.StartsWith(SourceFolder + "/", StringComparison.OrdinalIgnoreCase)
+                        ? srcPath.Substring(SourceFolder.Length + 1)
+                        : Path.GetFileName(srcPath);
+                    string relDir = Path.GetDirectoryName(relPath)?.Replace('\\', '/');
+                    string destDir = string.IsNullOrEmpty(relDir) ? TargetFolder : $"{TargetFolder}/{relDir}";
+                    EnsureAssetFolderExists(destDir);
+                    string destPath = $"{destDir}/{SanitizeFileName(srcClip.name)}.anim";
+
+                    AnimationClip nebClip = srcClip.isHumanMotion
+                        ? ConvertHumanoidClipWithArkitFace(srcClip)
+                        : BakeToNebClip(srcClip, tempRoot, poseHandler);
 
                     if (AssetDatabase.LoadAssetAtPath<AnimationClip>(destPath) != null)
                     {
@@ -542,7 +562,9 @@ namespace OpenViva.Dev
                 }
 
                 poseHandler = new HumanPoseHandler(dollAvatar, tempRoot.transform);
-                AnimationClip nebClip = BakeToNebClip(srcClip, tempRoot, poseHandler);
+                AnimationClip nebClip = srcClip.isHumanMotion
+                    ? ConvertHumanoidClipWithArkitFace(srcClip)
+                    : BakeToNebClip(srcClip, tempRoot, poseHandler);
 
                 string destPath = $"{TargetFolder}/{srcClip.name}.anim";
                 if (AssetDatabase.LoadAssetAtPath<AnimationClip>(destPath) != null)
@@ -714,15 +736,39 @@ namespace OpenViva.Dev
             var arkitNonZero = new Dictionary<string, bool>(StringComparer.Ordinal);
             var frameAccum = new Dictionary<string, float>(StringComparer.Ordinal);
 
+            var frameRaw = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+
             for (int f = 0; f < frameCount; f++)
             {
                 float t = (f == frameCount - 1) ? length : (f / fps);
                 frameAccum.Clear();
+                frameRaw.Clear();
+
+                for (int i = 0; i < srcBlendCurves.Count; i++)
+                {
+                    frameRaw[srcBlendCurves[i].key] = srcBlendCurves[i].curve.Evaluate(t);
+                }
+
+                float happyAll = frameRaw.TryGetValue("happyClosedEyelids", out float ha) ? ha : 0f;
+                float happyL = Mathf.Max(happyAll, frameRaw.TryGetValue("happyClosedEyelid_l", out float hl) ? hl : 0f);
+                float happyR = Mathf.Max(happyAll, frameRaw.TryGetValue("happyClosedEyelid_r", out float hr) ? hr : 0f);
+                float suppressL = 1f - Mathf.Clamp01(happyL / 100f);
+                float suppressR = 1f - Mathf.Clamp01(happyR / 100f);
 
                 for (int i = 0; i < srcBlendCurves.Count; i++)
                 {
                     (string srcKey, AnimationCurve curve) = srcBlendCurves[i];
-                    float rawWeight = curve.Evaluate(t);
+                    float rawWeight = frameRaw[srcKey];
+                    if (srcKey.Equals("upperEyelid_l", StringComparison.OrdinalIgnoreCase) ||
+                        srcKey.Equals("lowerEyelid_l", StringComparison.OrdinalIgnoreCase))
+                    {
+                        rawWeight *= suppressL;
+                    }
+                    else if (srcKey.Equals("upperEyelid_r", StringComparison.OrdinalIgnoreCase) ||
+                             srcKey.Equals("lowerEyelid_r", StringComparison.OrdinalIgnoreCase))
+                    {
+                        rawWeight *= suppressR;
+                    }
                     if (Mathf.Abs(rawWeight) <= 0.001f) continue;
 
                     if (DollToArkitMap.TryGetValue(srcKey, out ArkitTarget[] targets))
@@ -786,6 +832,25 @@ namespace OpenViva.Dev
                     typeof(SkinnedMeshRenderer),
                     "blendShape." + kvp.Key);
                 AnimationUtility.SetEditorCurve(dstClip, binding, kvp.Value);
+            }
+
+            // Explicitly key remaining mapped ARKit blendshapes at 0 so Animator state
+            // transitions cleanly reset facial expressions instead of leaving prior keys stuck.
+            foreach (ArkitTarget[] targets in DollToArkitMap.Values)
+            {
+                for (int i = 0; i < targets.Length; i++)
+                {
+                    string arkitKey = targets[i].key;
+                    if (arkitNonZero.TryGetValue(arkitKey, out bool nonZero) && nonZero) continue;
+                    arkitNonZero[arkitKey] = true; // prevent duplicate writes for shared targets
+
+                    AnimationCurve zeroCurve = AnimationCurve.Constant(0f, length, 0f);
+                    var binding = EditorCurveBinding.FloatCurve(
+                        TargetFaceMeshPath,
+                        typeof(SkinnedMeshRenderer),
+                        "blendShape." + arkitKey);
+                    AnimationUtility.SetEditorCurve(dstClip, binding, zeroCurve);
+                }
             }
         }
     }

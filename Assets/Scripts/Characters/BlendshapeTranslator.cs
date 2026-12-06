@@ -60,7 +60,13 @@ public class BlendshapeTranslator : MonoBehaviour
         "mouthUpperUpLeft", "mouthUpperUpRight",
         "browDownLeft", "browDownRight", "browInnerUp", "browOuterUpLeft", "browOuterUpRight",
         "cheekPuff", "cheekSquintLeft", "cheekSquintRight",
-        "noseSneerLeft", "noseSneerRight", "tongueOut"
+        "noseSneerLeft", "noseSneerRight", "tongueOut",
+
+        // NEB hybrid / VRoid Fcl_* keys used in native NEB .anim clips
+        "Fcl_MTH_Large", "Fcl_MTH_Small", "Fcl_MTH_Sorrow", "Fcl_MTH_U",
+        "Fcl_BRW_Angry_L", "Fcl_BRW_Angry_R", "Fcl_BRW_Sorrow",
+        "Fcl_EYE_Angry L", "Fcl_EYE_Angry R", "Fcl_EYE_Joy",
+        "eyeSquint_LowerUp_L", "eyeSquint_LowerUp_R", "Eye_Iris_Shrink"
     };
 
     private readonly List<(SkinnedMeshRenderer renderer, Dictionary<string, int> nameToIndex, int meshBlendShapeCount)> _renderers = new();
@@ -934,6 +940,7 @@ public class BlendshapeTranslator : MonoBehaviour
 
         RegisterFirstAvailable("jawOpen",
             new[] { new TargetMapping("jawOpen", 1f) },
+            new[] { new TargetMapping("Fcl_MTH_Surprised", 1f) },
             new[] { new TargetMapping("jawDown", 1f) },
             new[] { new TargetMapping("Fcl_MTH_A", 1f) },
             new[] { new TargetMapping("aa", 1f) },
@@ -970,12 +977,14 @@ public class BlendshapeTranslator : MonoBehaviour
 
         RegisterFirstAvailable("mouthFrownLeft",
             new[] { new TargetMapping("mouthFrownLeft", 1f) },
+            new[] { new TargetMapping("Fcl_MTH_Angry", 1f) },
             new[] { new TargetMapping("frown_l", 1f) },
             new[] { new TargetMapping("Fcl_MTH_Sorrow", 0.5f) },
             new[] { new TargetMapping("Sorrow", 0.5f) });
 
         RegisterFirstAvailable("mouthFrownRight",
             new[] { new TargetMapping("mouthFrownRight", 1f) },
+            new[] { new TargetMapping("Fcl_MTH_Angry", 1f) },
             new[] { new TargetMapping("frown_r", 1f) },
             new[] { new TargetMapping("Fcl_MTH_Sorrow", 0.5f) },
             new[] { new TargetMapping("Sorrow", 0.5f) });
@@ -1055,5 +1064,74 @@ public class BlendshapeTranslator : MonoBehaviour
                 _translationTable[key] = new[] { new TargetMapping(key, 1f) };
             }
         }
+
+        // NEB hybrid / VRoid Fcl_* keys used in native NEB .anim clips -> non-NEB & Doll fallbacks
+        RegisterFirstAvailable("Fcl_MTH_Large",
+            new[] { new TargetMapping("Fcl_MTH_Large", 1f) },
+            new[] { new TargetMapping("platysma", 1f) },
+            new[] { new TargetMapping("Fcl_MTH_A", 0.35f) });
+
+        RegisterFirstAvailable("Fcl_MTH_Small",
+            new[] { new TargetMapping("Fcl_MTH_Small", 1f) },
+            new[] { new TargetMapping("centerLip", 1f) });
+
+        RegisterFirstAvailable("Fcl_MTH_Sorrow",
+            new[] { new TargetMapping("Fcl_MTH_Sorrow", 1f) },
+            new[] { new TargetMapping("frown_l", 0.5f), new TargetMapping("frown_r", 0.5f) });
+
+        RegisterFirstAvailable("Fcl_MTH_U",
+            new[] { new TargetMapping("Fcl_MTH_U", 1f) },
+            new[] { new TargetMapping("mouthPucker", 1f) },
+            new[] { new TargetMapping("puckerLips", 1f) },
+            new[] { new TargetMapping("ou", 1f) });
+
+        RegisterFirstAvailable("Fcl_BRW_Angry_L",
+            new[] { new TargetMapping("Fcl_BRW_Angry_L", 1f) },
+            new[] { new TargetMapping("Fcl_BRW_Angry", 1f), new TargetMapping("Fcl_EYE_Angry", 1f) },
+            new[] { new TargetMapping("Fcl_BRW_Angry", 1f) },
+            new[] { new TargetMapping("madEyebrow_l", 1f) });
+
+        RegisterFirstAvailable("Fcl_BRW_Angry_R",
+            new[] { new TargetMapping("Fcl_BRW_Angry_R", 1f) },
+            new[] { new TargetMapping("Fcl_BRW_Angry", 1f), new TargetMapping("Fcl_EYE_Angry", 1f) },
+            new[] { new TargetMapping("Fcl_BRW_Angry", 1f) },
+            new[] { new TargetMapping("madEyebrow_r", 1f) });
+
+        RegisterFirstAvailable("Fcl_BRW_Sorrow",
+            new[] { new TargetMapping("Fcl_BRW_Sorrow", 1f) },
+            new[] { new TargetMapping("Fcl_BRW_Sorrow_L", 1f), new TargetMapping("Fcl_BRW_Sorrow_R", 1f) },
+            new[] { new TargetMapping("sadEyebrow_l", 1f), new TargetMapping("sadEyebrow_r", 1f) });
+
+        RegisterFirstAvailable("Fcl_EYE_Angry L",
+            new[] { new TargetMapping("Fcl_EYE_Angry L", 1f) },
+            new[] { new TargetMapping("Fcl_EYE_Angry_L", 1f) },
+            new[] { new TargetMapping("Fcl_EYE_Angry", 1f) },
+            new[] { new TargetMapping("madEye_l", 1f) });
+
+        RegisterFirstAvailable("Fcl_EYE_Angry R",
+            new[] { new TargetMapping("Fcl_EYE_Angry R", 1f) },
+            new[] { new TargetMapping("Fcl_EYE_Angry_R", 1f) },
+            new[] { new TargetMapping("Fcl_EYE_Angry", 1f) },
+            new[] { new TargetMapping("madEye_r", 1f) });
+
+        RegisterFirstAvailable("eyeSquint_LowerUp_L",
+            new[] { new TargetMapping("eyeSquint_LowerUp_L", 1f) },
+            new[] { new TargetMapping("Fcl_EYE_Sorrow", 1f) },
+            new[] { new TargetMapping("lowerEyelid_l", 1f) });
+
+        RegisterFirstAvailable("eyeSquint_LowerUp_R",
+            new[] { new TargetMapping("eyeSquint_LowerUp_R", 1f) },
+            new[] { new TargetMapping("Fcl_EYE_Sorrow", 1f) },
+            new[] { new TargetMapping("lowerEyelid_r", 1f) });
+
+        RegisterFirstAvailable("Eye_Iris_Shrink",
+            new[] { new TargetMapping("Eye_Iris_Shrink", 1f) },
+            new[] { new TargetMapping("Fcl_EYE_Surprised", 1f) },
+            new[] { new TargetMapping("pupilShrink", 1f) });
+
+        RegisterFirstAvailable("Fcl_EYE_Joy",
+            new[] { new TargetMapping("Fcl_EYE_Joy", 1f) },
+            new[] { new TargetMapping("Fcl_EYE_Joy_L", 1f), new TargetMapping("Fcl_EYE_Joy_R", 1f) },
+            new[] { new TargetMapping("happyClosedEyelids", 1f) });
     }
 }
