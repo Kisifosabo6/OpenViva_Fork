@@ -11,9 +11,29 @@ namespace Viva.Characters.Interactions
     {
         public const string ZoneId = "Headpat";
 
+        public enum CharacterMoodStatus
+        {
+            Angry,
+            Neutral,
+            Happy
+        }
+
+        [Header("Mood & State (0 - 120)")]
+        [Range(0f, 120f)]
+        [SerializeField] private float moodScore = 65f;
+        [SerializeField] private bool isTired = false;
+        [SerializeField] private float angryThreshold = 40f;
+        [SerializeField] private float happyThreshold = 80f;
+        [SerializeField] private float properMoodGainPerSec = 8.0f;
+        [SerializeField] private float roughMoodLossPerSec = 25.0f;
+        [SerializeField] private float tooSlowMoodLossPerSec = 8.0f;
+        [SerializeField] private float angryIdleBrushAwaySeconds = 2.0f;
+
         [Header("Headpat Detection")]
         [Tooltip("Fallback local sphere center on headBone when DollModel.headpatWorldSphere.w == 0")]
-        [SerializeField] private Vector3 defaultLocalCenter = new Vector3(0f, 0.1575f, 0f);
+        [SerializeField] private Vector3 defaultLocalCenter = new Vector3(0f, 0.095f, 0.01f);
+        [Tooltip("Forward world offset applied to DollModel.headpatWorldSphere so it sits over the top of the head")]
+        [SerializeField] private float dollSphereForwardOffset = 0.025f;
         [Tooltip("Fallback sphere radius when DollModel.headpatWorldSphere.w == 0")]
         [SerializeField] private float defaultSphereRadius = 0.121875f;
         [Tooltip("Extra radius added to the trigger collider so it extends slightly past any solid head collider")]
@@ -23,16 +43,24 @@ namespace Viva.Characters.Interactions
         [Tooltip("Extra distance beyond head surface before releasing the headpat")]
         [SerializeField] private float releaseDistanceMargin = 0.45f;
 
-        [Header("Blend & Force Tuning (openviva021 values)")]
+        [Header("Blend & Force Tuning")]
         [SerializeField] private float blendInDuration = 0.8f;
         [SerializeField] private float blendOutDuration = 0.4f;
-        [SerializeField] private float softPatThreshold = 0.01f;
-        [SerializeField] private float roughPatThreshold = 0.09f;
-        [SerializeField] private float roughToleranceSeconds = 0.5f;
+        [SerializeField] private float softPatThreshold = 0.008f;
+        [SerializeField] private float roughPatThreshold = 0.075f;
+        [SerializeField] private float roughToleranceSeconds = 0.6f;
         [SerializeField] private float properSuccessSeconds = 2.0f;
 
         [Header("Spine / Neck / Head IK")]
         [SerializeField] private bool enableReceiveIK = true;
+        [Tooltip("Seconds over which the hand position is averaged so the head gently gravitates toward the hand instead of bobbing")]
+        [SerializeField] private float headTrackSmoothingSeconds = 2.0f;
+        [Tooltip("Horizontal hand offset from headBone (meters) that counts as over-bending the neck")]
+        [SerializeField] private float neckStrainThreshold = 0.18f;
+        [Tooltip("Seconds of over-bending the neck before brushing the hand away")]
+        [SerializeField] private float neckStrainToleranceSeconds = 0.9f;
+        [Tooltip("Seconds of lateral overshoot past releaseDistanceMargin before exiting")]
+        [SerializeField] private float lateralExitToleranceSeconds = 0.25f;
 
         private static readonly int HeadpatProperHash = Animator.StringToHash("HeadpatProper");
         private static readonly int HeadpatRoughnessHash = Animator.StringToHash("HeadpatRoughness");
@@ -46,6 +74,8 @@ namespace Viva.Characters.Interactions
         private Transform neckBone;
         private Transform chestBone;
         private readonly System.Collections.Generic.List<Collider> ignoredCharacterColliders =
+            new System.Collections.Generic.List<Collider>();
+        private readonly System.Collections.Generic.List<Collider> ignoredHandColliders =
             new System.Collections.Generic.List<Collider>();
 
         // Active hand state
@@ -69,8 +99,54 @@ namespace Viva.Characters.Interactions
         private float headpatStartTime;
         private bool switchedToLoop;
         private float pendingReturnToLocomotionAt = -1f;
+        private float pendingLoopTransitionAt = -1f;
+        private string pendingLoopAnimState;
         private bool hasProperParam;
         private bool hasRoughnessParam;
+        private CharacterMoodStatus entryMoodStatus;
+        private bool becameAngryDuringSession;
+        private bool wantsMoreHeadpats;
+        private float tooSlowDuration;
+        private float angryIdleDuration;
+        private float neckStrainTimer;
+        private float lateralExitTimer;
+        private Vector3 smoothedIkHandPos;
+        private Vector3 prevMeasuredHandPos;
+        private float lastForceMag;
+        private float performanceScore = 100f;
+        private string speedFeedback = "Idle";
+        private string currentAnimState = "None";
+
+        public float MoodScore
+        {
+            get => moodScore;
+            set => moodScore = Mathf.Clamp(value, 0f, 120f);
+        }
+
+        public bool IsTired
+        {
+            get => isTired;
+            set => isTired = value;
+        }
+
+        public CharacterMoodStatus MoodStatus => GetMoodStatus(moodScore);
+        public float PerformanceScore => performanceScore;
+        public float LastForceMag => lastForceMag;
+        public float SoftPatThreshold => softPatThreshold;
+        public float RoughPatThreshold => roughPatThreshold;
+        public string SpeedFeedback => speedFeedback;
+        public float HeadpatProperValue => headpatProper;
+        public float HeadpatRoughnessValue => headpatRoughness;
+        public float RoughnessToleranceRemaining => headpatRoughnessTolerance;
+        public float HeadpatProperTotal => headpatProperTotal;
+        public string ActiveAnimState => currentAnimState;
+
+        public CharacterMoodStatus GetMoodStatus(float score)
+        {
+            if (score < angryThreshold) return CharacterMoodStatus.Angry;
+            if (score < happyThreshold) return CharacterMoodStatus.Neutral;
+            return CharacterMoodStatus.Happy;
+        }
 
         public override string InteractionId => "Headpat";
         public override int Priority => 10;
@@ -172,7 +248,8 @@ namespace Viva.Characters.Interactions
             if (Manager.DollModel != null && Manager.DollModel.headpatWorldSphere.w > 0.001f)
             {
                 Vector4 sphere = Manager.DollModel.headpatWorldSphere;
-                Vector3 worldPos = Manager.transform.TransformPoint(new Vector3(-sphere.x, sphere.y, sphere.z));
+                Vector3 worldPos = Manager.transform.TransformPoint(new Vector3(-sphere.x, sphere.y, sphere.z))
+                                   + Manager.transform.forward * dollSphereForwardOffset;
                 localCenter = headBone.InverseTransformPoint(worldPos);
                 worldRadius = sphere.w;
             }
@@ -287,8 +364,41 @@ namespace Viva.Characters.Interactions
             headpatStartTime = Time.time;
             switchedToLoop = false;
             pendingReturnToLocomotionAt = -1f;
+            pendingLoopTransitionAt = -1f;
+            pendingLoopAnimState = null;
+            entryMoodStatus = MoodStatus;
+            becameAngryDuringSession = entryMoodStatus == CharacterMoodStatus.Angry;
+            tooSlowDuration = 0f;
+            angryIdleDuration = 0f;
+            neckStrainTimer = 0f;
+            lateralExitTimer = 0f;
+            Transform initTarget = activeHand.EffectiveTargetBone != null ? activeHand.EffectiveTargetBone : activeHand.transform;
+            smoothedIkHandPos = initTarget.position;
+            prevMeasuredHandPos = initTarget.position;
+            lastForceMag = 0f;
+            performanceScore = 100f;
+            speedFeedback = "Idle";
 
-            CrossFadeAnim3Layer("stand_headpat_happy_start", "stand_headpat_happy_start", "stand_headpat_happy_start", 0.2f);
+            string startState;
+            if (isTired)
+            {
+                startState = "stand_tired_headpat_idle_loop";
+                switchedToLoop = true;
+            }
+            else
+            {
+                startState = entryMoodStatus switch
+                {
+                    CharacterMoodStatus.Angry => "stand_headpat_angry_start",
+                    CharacterMoodStatus.Happy => "stand_headpat_happy_start",
+                    _ => "stand_headpat_happy_loop"
+                };
+                if (entryMoodStatus != CharacterMoodStatus.Happy)
+                {
+                    switchedToLoop = true;
+                }
+            }
+            CrossFadeAnim3Layer(startState, startState, startState, 0.2f);
             MarkStarted();
         }
 
@@ -320,16 +430,53 @@ namespace Viva.Characters.Interactions
 
             if (!string.IsNullOrEmpty(endAnimState))
             {
-                string layer1 = endAnimState.Contains("angry") ? "stand_angry_loop" : "stand_happy_loop";
-                CrossFadeAnim3Layer(endAnimState, layer1, endAnimState, 0.25f);
+                string layer1 = endAnimState.Contains("angry") ? "stand_angry_loop" : endAnimState;
+                CrossFadeAnim3Layer(endAnimState, layer1, endAnimState, 0.35f);
                 pendingReturnToLocomotionAt = Time.time + 1.4f;
             }
-            else if (Manager.CharacterAI != null)
+            else
             {
-                Manager.CharacterAI.ReturnToLocomotion();
+                ReturnCharacterToIdle();
             }
 
             MarkEnded();
+        }
+
+        public void ReturnCharacterToIdle()
+        {
+            string bodyIdle;
+            string faceIdle;
+            if (isTired)
+            {
+                bodyIdle = "stand_tired_idle";
+                faceIdle = "stand_tired_idle";
+            }
+            else if (MoodStatus == CharacterMoodStatus.Angry)
+            {
+                bodyIdle = "stand_angry_loop";
+                faceIdle = "stand_angry_idle";
+            }
+            else if (MoodStatus == CharacterMoodStatus.Neutral)
+            {
+                bodyIdle = "stand_wait_annoyed_loop";
+                faceIdle = "stand_wait_annoyed_loop";
+            }
+            else
+            {
+                bodyIdle = "stand_happy_loop";
+                faceIdle = "stand_happy_idle";
+            }
+
+            if (Manager.CharacterAI != null)
+            {
+                Manager.CharacterAI.ReturnToLocomotion();
+            }
+            else
+            {
+                CrossFadeAnim3Layer(bodyIdle, bodyIdle, faceIdle, 0.35f);
+            }
+
+            currentAnimState = faceIdle;
         }
 
         public override void ForceCancel()
@@ -364,10 +511,7 @@ namespace Viva.Characters.Interactions
                 if (pendingReturnToLocomotionAt > 0f && Time.time >= pendingReturnToLocomotionAt)
                 {
                     pendingReturnToLocomotionAt = -1f;
-                    if (Manager.CharacterAI != null)
-                    {
-                        Manager.CharacterAI.ReturnToLocomotion();
-                    }
+                    ReturnCharacterToIdle();
                 }
 
                 // Decay animator floats smoothly after release
@@ -386,13 +530,65 @@ namespace Viva.Characters.Interactions
                 return;
             }
 
-            if (!switchedToLoop && Time.time - headpatStartTime >= 0.35f)
+            if (!switchedToLoop && Time.time - headpatStartTime >= 0.45f)
             {
                 switchedToLoop = true;
-                CrossFadeAnim3Layer("stand_headpat_happy_loop", "stand_headpat_happy_loop", "stand_headpat_happy_loop", 0.25f);
+                CrossFadeAnim3Layer("stand_headpat_happy_loop", "stand_headpat_happy_loop", "stand_headpat_happy_loop", 0.35f);
+            }
+
+            if (pendingLoopTransitionAt > 0f && Time.time >= pendingLoopTransitionAt && !string.IsNullOrEmpty(pendingLoopAnimState))
+            {
+                string nextLoop = pendingLoopAnimState;
+                pendingLoopTransitionAt = -1f;
+                pendingLoopAnimState = null;
+                CrossFadeAnim3Layer(nextLoop, nextLoop, nextLoop, 0.4f);
             }
 
             RespondToHeadpatForces(dt);
+        }
+
+        private bool IsHandOnLeftSide()
+        {
+            if (activeHand == null || headBone == null || activeHand.EffectiveTargetBone == null) return false;
+            Vector3 local = headBone.InverseTransformPoint(activeHand.EffectiveTargetBone.position);
+            return local.x < 0f;
+        }
+
+        private string GetAngryClimaxState()
+        {
+            // Randomly pick brush_away or left/right climax_to_cancel based on hand side
+            if (Random.value < 0.45f) return "stand_headpat_angry_brush_away";
+            return IsHandOnLeftSide() ? "stand_headpat_climax_to_cancel_left" : "stand_headpat_climax_to_cancel_right";
+        }
+
+        private string GetEarlyInterruptState()
+        {
+            if (isTired)
+            {
+                return null; // Tired just returns to idle/locomotion
+            }
+
+            CharacterMoodStatus mood = MoodStatus;
+            if (mood == CharacterMoodStatus.Angry || becameAngryDuringSession)
+            {
+                return headpatRoughness > 0.35f ? "stand_headpat_angry_interrupt" : "stand_headpat_angry_end";
+            }
+            if (mood == CharacterMoodStatus.Happy)
+            {
+                wantsMoreHeadpats = !wantsMoreHeadpats;
+                if (!wantsMoreHeadpats)
+                {
+                    return headpatProperTotal > 2.0f && Random.value > 0.5f
+                        ? "stand_headpat_satisfaction"
+                        : null; // Normal idle
+                }
+                if (headpatProperTotal > 0.5f && Random.value < 0.4f)
+                {
+                    return IsHandOnLeftSide() ? "stand_headpat_happy_idle_sad_left" : "stand_headpat_happy_idle_sad_right";
+                }
+                return "stand_headpat_happy_wanted_more";
+            }
+            return null;
         }
 
         private void RespondToHeadpatForces(float dt)
@@ -402,16 +598,74 @@ namespace Viva.Characters.Interactions
             headpatProperCooldownMult = Mathf.Clamp01(headpatProperCooldownMult + dt);
             headpatRoughnessCooldownMult = Mathf.Clamp01(headpatRoughnessCooldownMult + dt * 1.333f);
 
-            Vector3 force = activeHand.HandVelocity * headpatBlend;
+            // Measure actual position-delta velocity so kinematic VR TrackedPoseDriver hands work identically to Desktop
+            Transform handTarget = activeHand.EffectiveTargetBone != null ? activeHand.EffectiveTargetBone : activeHand.transform;
+            Vector3 measuredVel = dt > 0.0001f ? (handTarget.position - prevMeasuredHandPos) / dt : Vector3.zero;
+            prevMeasuredHandPos = handTarget.position;
+
+            Vector3 rbVel = activeHand.HandVelocity;
+            Vector3 activeVel = measuredVel.sqrMagnitude > rbVel.sqrMagnitude ? measuredVel : rbVel;
+            Vector3 force = activeVel * headpatBlend;
             force.y = 0f;
-            float forceMag = force.magnitude / 20.0f;
+            float rawForceMag = force.magnitude / 20.0f;
+            float smoothRate = rawForceMag > lastForceMag ? dt * 20f : dt * 8f;
+            float forceMag = Mathf.Lerp(lastForceMag, rawForceMag, Mathf.Clamp01(smoothRate));
+            lastForceMag = forceMag;
+
+            // Check if the averaged hand position is pulling the neck/head too far laterally/horizontally
+            float horizPull = Vector3.ProjectOnPlane(smoothedIkHandPos - headBone.position, Manager.transform.up).magnitude;
+            bool isNeckOverBent = headpatBlend >= 0.8f && horizPull > neckStrainThreshold;
+            if (isNeckOverBent)
+            {
+                neckStrainTimer += dt;
+                speedFeedback = "Pulling Too Hard!";
+                performanceScore = Mathf.MoveTowards(performanceScore, 0f, dt * 40f);
+                moodScore = Mathf.Clamp(moodScore - dt * roughMoodLossPerSec, 0f, 120f);
+                headpatRoughness = Mathf.Clamp01(headpatRoughness + dt * 1.2f);
+                headpatRoughnessCooldownMult = 0f;
+                headpatProper = Mathf.Max(headpatProper - dt * 3.0f, 0f);
+
+                if (MoodStatus == CharacterMoodStatus.Angry && !becameAngryDuringSession && !isTired)
+                {
+                    becameAngryDuringSession = true;
+                    CrossFadeAnim3Layer("stand_headpat_angry_start", "stand_headpat_angry_start", "stand_headpat_angry_start", 0.35f);
+                }
+
+                if (neckStrainTimer >= neckStrainToleranceSeconds)
+                {
+                    StopHeadpat(GetAngryClimaxState(), 1.2f);
+                    return;
+                }
+            }
+            else
+            {
+                neckStrainTimer = Mathf.Max(0f, neckStrainTimer - dt * 2f);
+            }
+
+            if (isNeckOverBent)
+            {
+                UpdateAnimatorFloats();
+                return;
+            }
 
             if (forceMag > roughPatThreshold)
             {
+                tooSlowDuration = 0f;
+                angryIdleDuration = 0f;
+                speedFeedback = "Too Rough!";
+                performanceScore = Mathf.MoveTowards(performanceScore, 0f, dt * 45f);
+                moodScore = Mathf.Clamp(moodScore - dt * roughMoodLossPerSec, 0f, 120f);
+
                 headpatRoughness += forceMag;
                 headpatRoughnessCooldownMult = 0f;
                 headpatProperCooldownMult = 1f;
                 headpatProper = Mathf.Max(headpatProper - dt * 4.0f * headpatProperCooldownMult, 0f);
+
+                if (MoodStatus == CharacterMoodStatus.Angry && !becameAngryDuringSession && !isTired)
+                {
+                    becameAngryDuringSession = true;
+                    CrossFadeAnim3Layer("stand_headpat_angry_start", "stand_headpat_angry_start", "stand_headpat_angry_start", 0.35f);
+                }
 
                 // Don't penalize initial contact velocity while still blending in
                 if (headpatBlend >= 0.8f)
@@ -419,13 +673,19 @@ namespace Viva.Characters.Interactions
                     headpatRoughnessTolerance -= dt;
                     if (headpatRoughnessTolerance < 0f)
                     {
-                        StopHeadpat("stand_headpat_angry_brush_away", 1.0f);
+                        StopHeadpat(GetAngryClimaxState(), 1.2f);
                         return;
                     }
                 }
             }
             else if (forceMag > softPatThreshold)
             {
+                tooSlowDuration = 0f;
+                angryIdleDuration = 0f;
+                speedFeedback = "Just Right";
+                performanceScore = Mathf.MoveTowards(performanceScore, 100f, dt * 30f);
+                moodScore = Mathf.Clamp(moodScore + dt * properMoodGainPerSec, 0f, 120f);
+
                 headpatProper = Mathf.Min(headpatProper + dt * 2.0f, 1.1f);
                 headpatProperCooldownMult = 0f;
 
@@ -444,7 +704,30 @@ namespace Viva.Characters.Interactions
                     if (!hasSucceededThisSession && headpatProperTotal > properSuccessSeconds)
                     {
                         hasSucceededThisSession = true;
-                        CrossFadeAnim3Layer("stand_headpat_climax_to_happy", "stand_headpat_climax_to_happy", "stand_headpat_climax_to_happy", 0.2f);
+                        CharacterMoodStatus mood = MoodStatus;
+                        if (isTired)
+                        {
+                            // Tired stays in stand_tired_headpat_idle_loop -> stand_tired_headpat_proper_loop via HeadpatProper
+                            CrossFadeAnim3Layer("stand_tired_headpat_idle_loop", "stand_tired_headpat_idle_loop", "stand_tired_headpat_idle_loop", 0.35f);
+                        }
+                        else if (mood == CharacterMoodStatus.Angry || becameAngryDuringSession)
+                        {
+                            becameAngryDuringSession = false;
+                            CrossFadeAnim3Layer("stand_headpat_climax_to_happy", "stand_headpat_climax_to_happy", "stand_headpat_climax_to_happy", 0.35f);
+                            pendingLoopAnimState = "stand_headpat_happy_loop";
+                            pendingLoopTransitionAt = Time.time + 1.1f;
+                        }
+                        else if (mood == CharacterMoodStatus.Happy)
+                        {
+                            CrossFadeAnim3Layer("stand_headpat_satisfaction", "stand_headpat_satisfaction", "stand_headpat_satisfaction", 0.35f);
+                            pendingLoopAnimState = "stand_headpat_happy_loop";
+                            pendingLoopTransitionAt = Time.time + 1.2f;
+                        }
+                        else
+                        {
+                            CrossFadeAnim3Layer("stand_headpat_happy_loop", "stand_headpat_happy_loop", "stand_headpat_happy_loop", 0.35f);
+                        }
+
                         if (Manager.CharacterAI != null)
                         {
                             Manager.CharacterAI.TriggerHappySmile(4.0f);
@@ -454,13 +737,36 @@ namespace Viva.Characters.Interactions
             }
             else
             {
-                headpatProper = Mathf.Max(headpatProper - dt * 4.0f * headpatProperCooldownMult, 0f);
-                if (headpatProper == 0f && headpatRoughness == 0f && headpatProperTotal > 0f)
+                tooSlowDuration += dt;
+                speedFeedback = (headpatProperTotal > 0f || tooSlowDuration > 0.5f) ? "Too Slow" : "Idle";
+                performanceScore = Mathf.MoveTowards(performanceScore, 35f, dt * 15f);
+
+                if (tooSlowDuration > 1.2f)
                 {
-                    if (Time.time - lastHeadpatIdleSadTime > 7.0f)
+                    moodScore = Mathf.Clamp(moodScore - dt * tooSlowMoodLossPerSec, 0f, 120f);
+                }
+
+                // If Angry (e.g. at 0) and player isn't moving/petting properly, brush away
+                if (MoodStatus == CharacterMoodStatus.Angry && !isTired && headpatBlend >= 0.8f)
+                {
+                    angryIdleDuration += dt;
+                    if (angryIdleDuration >= angryIdleBrushAwaySeconds)
+                    {
+                        StopHeadpat(GetAngryClimaxState(), 1.2f);
+                        return;
+                    }
+                }
+
+                headpatProper = Mathf.Max(headpatProper - dt * 4.0f * headpatProperCooldownMult, 0f);
+                if (headpatProper == 0f && headpatRoughness == 0f && (headpatProperTotal > 0f || tooSlowDuration > 1.5f))
+                {
+                    if (Time.time - lastHeadpatIdleSadTime > 3.5f && !isTired && MoodStatus != CharacterMoodStatus.Angry)
                     {
                         lastHeadpatIdleSadTime = Time.time;
-                        CrossFadeAnim3Layer("stand_headpat_happy_idle_sad_right", "stand_headpat_happy_idle_sad_right", "stand_headpat_happy_idle_sad_right", 0.25f);
+                        string sadState = IsHandOnLeftSide() ? "stand_headpat_happy_idle_sad_left" : "stand_headpat_happy_idle_sad_right";
+                        CrossFadeAnim3Layer(sadState, sadState, sadState, 0.35f);
+                        pendingLoopAnimState = "stand_headpat_happy_loop";
+                        pendingLoopTransitionAt = Time.time + 1.5f;
                     }
                 }
             }
@@ -506,21 +812,44 @@ namespace Viva.Characters.Interactions
             float headWorldRadius = (headSurfaceWorldRadius > 0.001f ? headSurfaceWorldRadius : defaultSphereRadius) + 0.01f;
 
             float currentHeadDistance = Vector3.Distance(sourceTargetBone.position, headCenter);
+            float verticalOffset = Vector3.Dot(sourceTargetBone.position - headCenter, Manager.transform.up);
+
             if (currentHeadDistance > headWorldRadius + releaseDistanceMargin && headpatBlend >= 0.99f)
             {
-                StopHeadpat("stand_headpat_happy_wanted_more", 0.25f);
+                // Exiting from above is clean and immediate; lateral exit has a brief tolerance window
+                if (verticalOffset > headWorldRadius * 0.5f)
+                {
+                    StopHeadpat(GetEarlyInterruptState(), 0.25f);
+                    return;
+                }
+
+                lateralExitTimer += Time.deltaTime;
+                if (lateralExitTimer >= lateralExitToleranceSeconds)
+                {
+                    StopHeadpat(GetEarlyInterruptState(), 0.25f);
+                    return;
+                }
+            }
+            else
+            {
+                lateralExitTimer = 0f;
+            }
+
+            // Exit if the player's hand drops well below the head (using upright character up, not tilting headBone.up)
+            if (verticalOffset < -0.15f && headpatBlend >= 0.99f)
+            {
+                StopHeadpat(GetEarlyInterruptState(), 0.25f);
                 return;
             }
 
-            // Exit if the player's hand drops well below the head (chin/chest level)
-            if (Vector3.Dot(sourceTargetBone.position - headCenter, headBone.up) < -0.25f && headpatBlend >= 0.99f)
+            // Only push the hand outward if it penetrates inside the head sphere (avoids "gluing" the hand to the surface)
+            if (currentHeadDistance >= headWorldRadius)
             {
-                StopHeadpat("stand_headpat_happy_wanted_more", 0.25f);
                 return;
             }
 
             Vector3 headToSource = sourceTargetBone.position - headCenter;
-            if (headToSource.sqrMagnitude < 0.0001f) headToSource = headBone.up;
+            if (headToSource.sqrMagnitude < 0.0001f) headToSource = Manager.transform.up;
             headToSource.Normalize();
 
             // Clamp projection strictly to the upper hemisphere so the hand never clips through the underside
@@ -541,12 +870,16 @@ namespace Viva.Characters.Interactions
 
         private void ApplyReceiveHeadpatIK()
         {
-            Vector3 targetPos = activeHand.EffectiveTargetBone.position;
+            Vector3 rawTargetPos = activeHand.EffectiveTargetBone.position;
+            float alpha = headTrackSmoothingSeconds > 0.001f ? Mathf.Clamp01(Time.deltaTime / headTrackSmoothingSeconds) : 1f;
+            smoothedIkHandPos = Vector3.Lerp(smoothedIkHandPos, rawTargetPos, alpha);
+
+            Vector3 targetPos = smoothedIkHandPos;
             Vector3 localTargetPos = headBone.InverseTransformPoint(targetPos) * headpatBlend;
 
             if (localTargetPos.y < -1.0f)
             {
-                StopHeadpat("stand_headpat_happy_wanted_more", 0.25f);
+                StopHeadpat(GetEarlyInterruptState(), 0.25f);
                 return;
             }
 
@@ -589,39 +922,56 @@ namespace Viva.Characters.Interactions
             }
         }
 
-        private void SetCharacterCollisionIgnored(Collider handCollider, bool ignore)
+        private void SetCharacterCollisionIgnored(Collider primaryHandCollider, bool ignore)
         {
             if (ignore)
             {
                 ignoredCharacterColliders.Clear();
-                if (handCollider == null || Manager == null) return;
+                ignoredHandColliders.Clear();
+                if (Manager == null || activeHand == null) return;
+
+                foreach (var hc in activeHand.GetComponentsInChildren<Collider>(true))
+                {
+                    if (hc != null && !hc.isTrigger) ignoredHandColliders.Add(hc);
+                }
+                if (primaryHandCollider != null && !primaryHandCollider.isTrigger && !ignoredHandColliders.Contains(primaryHandCollider))
+                {
+                    ignoredHandColliders.Add(primaryHandCollider);
+                }
+
                 foreach (var col in Manager.GetComponentsInChildren<Collider>(true))
                 {
-                    if (col != null && !col.isTrigger && col != handCollider)
+                    if (col != null && !col.isTrigger)
                     {
-                        Physics.IgnoreCollision(handCollider, col, true);
                         ignoredCharacterColliders.Add(col);
+                        foreach (var hc in ignoredHandColliders)
+                        {
+                            if (hc != col) Physics.IgnoreCollision(hc, col, true);
+                        }
                     }
                 }
             }
             else
             {
-                if (handCollider != null)
+                foreach (var hc in ignoredHandColliders)
                 {
+                    if (hc == null) continue;
                     foreach (var col in ignoredCharacterColliders)
                     {
-                        if (col != null)
+                        if (col != null && hc != col)
                         {
-                            Physics.IgnoreCollision(handCollider, col, false);
+                            Physics.IgnoreCollision(hc, col, false);
                         }
                     }
                 }
                 ignoredCharacterColliders.Clear();
+                ignoredHandColliders.Clear();
             }
         }
 
         private void CrossFadeAnim3Layer(string layer0State, string layer1State, string layer2State, float transitionDuration)
         {
+            currentAnimState = layer0State ?? "None";
             var anim = Manager.Animator;
             if (anim == null) return;
 

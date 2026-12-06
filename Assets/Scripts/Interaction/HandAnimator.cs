@@ -393,20 +393,20 @@ public class HandAnimator : MonoBehaviour
                 break;
 
             case Gesture.Headpat:
-                targetFingerCurls[0] = 0.15f;
-                targetFingerCurls[1] = 0.25f;
-                targetFingerCurls[2] = 0.3f;
-                targetFingerCurls[3] = 0.3f;
-                targetFingerCurls[4] = 0.35f;
+                targetFingerCurls[0] = 0.05f;
+                targetFingerCurls[1] = 0.08f;
+                targetFingerCurls[2] = 0.12f;
+                targetFingerCurls[3] = 0.12f;
+                targetFingerCurls[4] = 0.15f;
                 break;
 
             case Gesture.HeadpatScrub:
-                float scrub = Mathf.Sin(gestureTime * 8f) * 0.1f;
-                targetFingerCurls[0] = Mathf.Clamp01(0.2f + scrub);
-                targetFingerCurls[1] = Mathf.Clamp01(0.3f + scrub);
-                targetFingerCurls[2] = Mathf.Clamp01(0.35f + scrub);
-                targetFingerCurls[3] = Mathf.Clamp01(0.35f - scrub);
-                targetFingerCurls[4] = Mathf.Clamp01(0.4f - scrub);
+                float scrub = Mathf.Sin(gestureTime * 8f) * 0.08f;
+                targetFingerCurls[0] = Mathf.Clamp01(0.08f + scrub);
+                targetFingerCurls[1] = Mathf.Clamp01(0.12f + scrub);
+                targetFingerCurls[2] = Mathf.Clamp01(0.15f + scrub);
+                targetFingerCurls[3] = Mathf.Clamp01(0.15f - scrub);
+                targetFingerCurls[4] = Mathf.Clamp01(0.18f - scrub);
                 break;
 
             case Gesture.ThumbsUp:

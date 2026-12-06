@@ -107,6 +107,13 @@ public class CharacterAI : MonoBehaviour
     private Vector3 smoothedVelocity = Vector3.zero;
     private Quaternion lastHeadRot = Quaternion.identity;
     private float smoothedLookWeight = 0f;
+    private Vector3 smoothedLookPoint = Vector3.zero;
+    private bool hasSmoothedLookPoint = false;
+    private Transform leftEyeBone;
+    private Transform rightEyeBone;
+    private HandGrabSystem[] cachedHands;
+    private float nextHandCacheTime = 0f;
+    private readonly Dictionary<HandGrabSystem, Vector3> prevHandPositions = new Dictionary<HandGrabSystem, Vector3>();
     private float nextBlinkTime = 0f;
     private float nextIdleVoiceTime = 0f;
     private float nextRepathTime = 0f;
@@ -351,6 +358,8 @@ public class CharacterAI : MonoBehaviour
         {
             if (headBone == null) headBone = animator.GetBoneTransform(HumanBodyBones.Head);
             if (neckBone == null) neckBone = animator.GetBoneTransform(HumanBodyBones.Neck);
+            if (leftEyeBone == null) leftEyeBone = animator.GetBoneTransform(HumanBodyBones.LeftEye);
+            if (rightEyeBone == null) rightEyeBone = animator.GetBoneTransform(HumanBodyBones.RightEye);
         }
 
         if (headBone == null)
@@ -670,26 +679,36 @@ public class CharacterAI : MonoBehaviour
     }
 
     /// <summary>
-    /// Head and neck tracking adapted from legacy Doll.Vision LookAtBone
+    /// Head, neck, and eye tracking adapted from legacy Doll.Vision LookAtBone.
+    /// Prioritizes an approaching hand within reach in the forward FOV cone, otherwise tracks the player camera.
     /// </summary>
     private void UpdateHeadTracking()
     {
-        if (headBone == null || target == null) return;
+        if (headBone == null) return;
         if (currentState == CompanionState.Falling || currentState == CompanionState.GettingUp) return;
 
-        Vector3 eyesToTarget = target.position - headBone.position;
-        Vector3 forward = transform.forward;
-
-        // Angle between character forward and target
-        Vector3 flatDir = eyesToTarget;
-        flatDir.y = 0;
-        float angleToTarget = Vector3.Angle(forward, flatDir);
-
-        bool inView = angleToTarget < 85.0f && eyesToTarget.sqrMagnitude < 64.0f;
+        bool inView = ResolveLookTarget(out Vector3 desiredLookPos);
         float targetWeight = inView ? lookAtWeight : 0f;
         smoothedLookWeight = Mathf.MoveTowards(smoothedLookWeight, targetWeight, 3.0f * Time.deltaTime);
 
-        if (smoothedLookWeight <= 0.001f) return;
+        if (smoothedLookWeight <= 0.001f)
+        {
+            hasSmoothedLookPoint = false;
+            return;
+        }
+
+        if (!hasSmoothedLookPoint)
+        {
+            smoothedLookPoint = desiredLookPos;
+            hasSmoothedLookPoint = true;
+        }
+        else
+        {
+            smoothedLookPoint = Vector3.Lerp(smoothedLookPoint, desiredLookPos, Mathf.Clamp01(Time.deltaTime * 10f));
+        }
+
+        Vector3 eyesToTarget = smoothedLookPoint - headBone.position;
+        if (eyesToTarget.sqrMagnitude < 0.0001f) return;
 
         float smoothEase = EaseInOutCubic(smoothedLookWeight);
 
@@ -711,6 +730,100 @@ public class CharacterAI : MonoBehaviour
         Quaternion clampedLookRot = Quaternion.RotateTowards(transform.rotation, targetLookRot, maxHeadAngle);
 
         headBone.rotation = Quaternion.Slerp(cachedHeadRot, clampedLookRot, smoothEase * 0.8f);
+
+        // 3. Eye tracking (if Humanoid eye bones exist)
+        UpdateEyeTracking(smoothedLookPoint, smoothEase);
+    }
+
+    private bool ResolveLookTarget(out Vector3 lookPos)
+    {
+        lookPos = Vector3.zero;
+        Vector3 headPos = headBone.position;
+        Vector3 forward = transform.forward;
+
+        // Refresh hand cache periodically
+        if (cachedHands == null || Time.time >= nextHandCacheTime)
+        {
+            cachedHands = FindObjectsByType<HandGrabSystem>(FindObjectsSortMode.None);
+            nextHandCacheTime = Time.time + 2.0f;
+        }
+
+        // Prioritize an approaching/nearby hand in front of the character (within 1.2m)
+        HandGrabSystem bestHand = null;
+        Vector3 bestHandPos = Vector3.zero;
+        float bestScore = 0f;
+        float dt = Mathf.Max(0.0001f, Time.deltaTime);
+
+        if (cachedHands != null)
+        {
+            foreach (var hand in cachedHands)
+            {
+                if (hand == null || !hand.isActiveAndEnabled || hand.IsHolding) continue;
+                Transform t = hand.EffectiveTargetBone != null ? hand.EffectiveTargetBone : hand.transform;
+                Vector3 pos = t.position;
+
+                prevHandPositions.TryGetValue(hand, out Vector3 prevPos);
+                prevHandPositions[hand] = pos;
+                float speed = prevPos != Vector3.zero ? Vector3.Distance(pos, prevPos) / dt : 0f;
+
+                Vector3 toHand = pos - headPos;
+                float dist = toHand.magnitude;
+                if (dist > 1.2f) continue;
+
+                Vector3 flatDir = toHand;
+                flatDir.y = 0f;
+                if (flatDir.sqrMagnitude > 0.0001f && Vector3.Angle(forward, flatDir) >= 85.0f) continue;
+
+                // Focus on hands that are moving toward/near the head or very close (<0.6m)
+                if (speed > 0.15f || dist < 0.6f)
+                {
+                    float score = (1.2f - dist) + speed * 0.5f;
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        bestHand = hand;
+                        bestHandPos = pos;
+                    }
+                }
+            }
+        }
+
+        if (bestHand != null)
+        {
+            lookPos = bestHandPos;
+            return true;
+        }
+
+        // Otherwise track the player camera if within the forward 85-degree FOV cone
+        if (target == null) return false;
+        Vector3 eyesToCam = target.position - headPos;
+        Vector3 flatCamDir = eyesToCam;
+        flatCamDir.y = 0f;
+        if (Vector3.Angle(forward, flatCamDir) < 85.0f && eyesToCam.sqrMagnitude < 64.0f)
+        {
+            lookPos = target.position;
+            return true;
+        }
+        return false;
+    }
+
+    private void UpdateEyeTracking(Vector3 worldLookPos, float weight)
+    {
+        if (leftEyeBone == null && rightEyeBone == null) return;
+
+        RotateEyeBone(leftEyeBone, worldLookPos, weight);
+        RotateEyeBone(rightEyeBone, worldLookPos, weight);
+    }
+
+    private static void RotateEyeBone(Transform eye, Vector3 worldLookPos, float weight)
+    {
+        if (eye == null || eye.parent == null) return;
+        Vector3 dir = (worldLookPos - eye.position).normalized;
+        if (dir.sqrMagnitude < 0.0001f) return;
+
+        Quaternion targetWorld = Quaternion.LookRotation(dir, eye.parent.up);
+        Quaternion clamped = Quaternion.RotateTowards(eye.rotation, targetWorld, 18f);
+        eye.rotation = Quaternion.Slerp(eye.rotation, clamped, weight * 0.7f);
     }
 
     private void UpdateBlinking()
@@ -898,14 +1011,42 @@ public class CharacterAI : MonoBehaviour
     public void ReturnToLocomotion()
     {
         if (animator == null) return;
-        animator.CrossFadeInFixedTime("stand_happy_loop", 0.3f, 0);
+
+        string legsState = "stand_happy_loop";
+        string torsoState = "stand_happy_loop";
+        string faceState = "stand_happy_idle";
+
+        var headpat = GetComponent<Viva.Characters.Interactions.HeadpatInteraction>();
+        if (headpat != null)
+        {
+            if (headpat.IsTired)
+            {
+                legsState = "stand_tired_idle";
+                torsoState = "stand_tired_idle";
+                faceState = "stand_tired_idle";
+            }
+            else if (headpat.MoodStatus == Viva.Characters.Interactions.HeadpatInteraction.CharacterMoodStatus.Angry)
+            {
+                legsState = "stand_angry_loop";
+                torsoState = "stand_angry_loop";
+                faceState = "stand_angry_idle";
+            }
+            else if (headpat.MoodStatus == Viva.Characters.Interactions.HeadpatInteraction.CharacterMoodStatus.Neutral)
+            {
+                legsState = "stand_wait_annoyed_loop";
+                torsoState = "stand_wait_annoyed_loop";
+                faceState = "stand_wait_annoyed_loop";
+            }
+        }
+
+        animator.CrossFadeInFixedTime(legsState, 0.35f, 0);
         if (animator.layerCount > 1)
         {
-            animator.CrossFadeInFixedTime("stand_happy_loop", 0.3f, 1);
+            animator.CrossFadeInFixedTime(torsoState, 0.35f, 1);
         }
         if (animator.layerCount > 2)
         {
-            animator.CrossFadeInFixedTime("stand_happy_idle", 0.3f, 2);
+            animator.CrossFadeInFixedTime(faceState, 0.35f, 2);
         }
     }
 

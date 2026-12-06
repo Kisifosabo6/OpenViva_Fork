@@ -45,6 +45,10 @@ namespace Viva.Characters.Interactions
             {
                 gameObject.AddComponent<HeadpatInteraction>();
             }
+            if (autoAddHeadpat && GetComponent<FaceProximityInteraction>() == null)
+            {
+                gameObject.AddComponent<FaceProximityInteraction>();
+            }
 
             RefreshInteractions();
         }
