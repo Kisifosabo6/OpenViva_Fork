@@ -75,6 +75,19 @@ public class PlayerVR_GrabController : MonoBehaviour
     [Tooltip("Finger width offset to bring visual hands nearly touching surfaces")]
     public float fingerWidthOffset = 0.018f;
 
+    [Header("VR Return Speed")]
+    [Tooltip("Speed at which the visual hand glides back to controller origin when clear of obstacles")]
+    public float unpinReturnSpeed = 18f;
+
+    [Header("VR Hand Model")]
+    [Tooltip("Replace the default OpenXR VR hand mesh with the Desktop KB hand model so animations and visuals match")]
+    public bool useDesktopHandModelInVR = true;
+
+    private Transform leftWristRef;
+    private Transform rightWristRef;
+    private Vector3 defaultLeftWristLocalPos;
+    private Vector3 defaultRightWristLocalPos;
+
     // Direct action fallbacks when InputActionReferences are not set in inspector
     private InputAction fallbackLeftGrip;
     private InputAction fallbackLeftTrigger;
@@ -128,36 +141,66 @@ public class PlayerVR_GrabController : MonoBehaviour
             }
         }
 
+        if (useDesktopHandModelInVR)
+        {
+            Material kbMat = FindDesktopHandMaterial();
+            Transform lBase = leftVisualBase != null ? leftVisualBase : (lWrist != null && lWrist.parent != null ? lWrist.parent.parent : null);
+            Transform rBase = rightVisualBase != null ? rightVisualBase : (rWrist != null && rWrist.parent != null ? rWrist.parent.parent : null);
+
+            if (lBase != null)
+            {
+                if (leftVisualBase == null) leftVisualBase = lBase;
+                lWrist = TryAttachKBHandModel(lBase, true, kbMat) ?? lWrist;
+            }
+            if (rBase != null)
+            {
+                if (rightVisualBase == null) rightVisualBase = rBase;
+                rWrist = TryAttachKBHandModel(rBase, false, kbMat) ?? rWrist;
+            }
+        }
+
         if (lWrist != null)
         {
-            if (leftHandAnimator == null) leftHandAnimator = lWrist.GetComponent<HandAnimator>();
-            if (leftHandAnimator == null)
+            if (leftWristRef != lWrist)
             {
-                leftHandAnimator = lWrist.gameObject.AddComponent<HandAnimator>();
-                leftHandAnimator.isLeftHand = true;
-                leftHandAnimator.wrist = lWrist;
-                leftHandAnimator.handAnimator = lWrist.GetComponent<Animator>();
-                leftHandAnimator.enableIdleLife = true;
-                leftHandAnimator.idleBreathAmount = 0.07f;
-                leftHandAnimator.idleBreathSpeed = 1.8f;
-                leftHandAnimator.AutoFindFingerBones();
+                leftWristRef = lWrist;
+                defaultLeftWristLocalPos = lWrist.localPosition;
             }
+            var wristAnimL = lWrist.GetComponent<HandAnimator>();
+            if (wristAnimL == null)
+            {
+                wristAnimL = lWrist.gameObject.AddComponent<HandAnimator>();
+                wristAnimL.isLeftHand = true;
+                wristAnimL.wrist = lWrist;
+                wristAnimL.handAnimator = lWrist.GetComponent<Animator>();
+                wristAnimL.enableIdleLife = true;
+                wristAnimL.idleBreathAmount = 0.07f;
+                wristAnimL.idleBreathSpeed = 1.8f;
+                wristAnimL.AutoFindFingerBones();
+            }
+            leftHandAnimator = wristAnimL;
         }
 
         if (rWrist != null)
         {
-            if (rightHandAnimator == null) rightHandAnimator = rWrist.GetComponent<HandAnimator>();
-            if (rightHandAnimator == null)
+            if (rightWristRef != rWrist)
             {
-                rightHandAnimator = rWrist.gameObject.AddComponent<HandAnimator>();
-                rightHandAnimator.isLeftHand = false;
-                rightHandAnimator.wrist = rWrist;
-                rightHandAnimator.handAnimator = rWrist.GetComponent<Animator>();
-                rightHandAnimator.enableIdleLife = true;
-                rightHandAnimator.idleBreathAmount = 0.07f;
-                rightHandAnimator.idleBreathSpeed = 1.8f;
-                rightHandAnimator.AutoFindFingerBones();
+                rightWristRef = rWrist;
+                defaultRightWristLocalPos = rWrist.localPosition;
             }
+            var wristAnimR = rWrist.GetComponent<HandAnimator>();
+            if (wristAnimR == null)
+            {
+                wristAnimR = rWrist.gameObject.AddComponent<HandAnimator>();
+                wristAnimR.isLeftHand = false;
+                wristAnimR.wrist = rWrist;
+                wristAnimR.handAnimator = rWrist.GetComponent<Animator>();
+                wristAnimR.enableIdleLife = true;
+                wristAnimR.idleBreathAmount = 0.07f;
+                wristAnimR.idleBreathSpeed = 1.8f;
+                wristAnimR.AutoFindFingerBones();
+            }
+            rightHandAnimator = wristAnimR;
         }
 
         // 2b. Resolve Visual Base transforms for Hand Pinning
@@ -214,15 +257,18 @@ public class PlayerVR_GrabController : MonoBehaviour
                 leftHandGrab.isKinematicallyDriven = true;
                 Transform bestGripL = lWrist != null ? lWrist : (leftHandGrab.gripPoint != null ? leftHandGrab.gripPoint : lCtrl);
                 leftHandGrab.gripPoint = bestGripL;
-                // Pin visual grip point to VR wrist; prevent it from ever picking up Default's hand
-                if (leftHandGrab.visualGripPoint == null || leftHandGrab.visualGripPoint.root != transform.root || leftHandGrab.visualGripPoint.name == "hand_l")
+                if (useDesktopHandModelInVR || leftHandGrab.visualGripPoint == null || leftHandGrab.visualGripPoint.root != transform.root || leftHandGrab.visualGripPoint.name == "hand_l")
                 {
                     leftHandGrab.visualGripPoint = bestGripL;
                 }
                 if (leftHandGrab.grabRadius < 0.25f) leftHandGrab.grabRadius = 0.25f;
                 if (leftHandGrab.grabRayDistance < 0.35f) leftHandGrab.grabRayDistance = 0.35f;
                 leftHandGrab.visualWristBone = leftVisualBase != null ? leftVisualBase : lWrist;
-                if (leftHandGrab.handAnimator == null) leftHandGrab.handAnimator = leftHandAnimator;
+                if (leftHandAnimator != null)
+                {
+                    leftHandGrab.handAnimator = leftHandAnimator;
+                    leftHandAnimator.grabSystem = leftHandGrab;
+                }
             }
         }
 
@@ -255,15 +301,18 @@ public class PlayerVR_GrabController : MonoBehaviour
                 rightHandGrab.isKinematicallyDriven = true;
                 Transform bestGripR = rWrist != null ? rWrist : (rightHandGrab.gripPoint != null ? rightHandGrab.gripPoint : rCtrl);
                 rightHandGrab.gripPoint = bestGripR;
-                // Pin visual grip point to VR wrist; prevent it from ever picking up Default's hand
-                if (rightHandGrab.visualGripPoint == null || rightHandGrab.visualGripPoint.root != transform.root || rightHandGrab.visualGripPoint.name == "hand_r")
+                if (useDesktopHandModelInVR || rightHandGrab.visualGripPoint == null || rightHandGrab.visualGripPoint.root != transform.root || rightHandGrab.visualGripPoint.name == "hand_r")
                 {
                     rightHandGrab.visualGripPoint = bestGripR;
                 }
                 if (rightHandGrab.grabRadius < 0.25f) rightHandGrab.grabRadius = 0.25f;
                 if (rightHandGrab.grabRayDistance < 0.35f) rightHandGrab.grabRayDistance = 0.35f;
                 rightHandGrab.visualWristBone = rightVisualBase != null ? rightVisualBase : rWrist;
-                if (rightHandGrab.handAnimator == null) rightHandGrab.handAnimator = rightHandAnimator;
+                if (rightHandAnimator != null)
+                {
+                    rightHandGrab.handAnimator = rightHandAnimator;
+                    rightHandAnimator.grabSystem = rightHandGrab;
+                }
             }
         }
 
@@ -272,6 +321,98 @@ public class PlayerVR_GrabController : MonoBehaviour
         ConfigureVRLocomotionCollision();
 
         SubscribeToHands();
+    }
+
+    Material FindDesktopHandMaterial()
+    {
+        Transform searchRoot = transform.root != null ? transform.root : transform;
+        Transform masterMeshTf = FindRecursiveByName(searchRoot, "masterPlayerMesh");
+        if (masterMeshTf != null)
+        {
+            var smr = masterMeshTf.GetComponent<SkinnedMeshRenderer>();
+            if (smr != null && smr.sharedMaterial != null) return smr.sharedMaterial;
+        }
+        return null;
+    }
+
+    Transform TryAttachKBHandModel(Transform visualBase, bool isLeft, Material kbMat)
+    {
+        if (visualBase == null) return null;
+
+        string resPath = isLeft ? "Player/KB_LeftHand" : "Player/KB_RightHand";
+        string instanceName = isLeft ? "KB_LeftHand_VR" : "KB_RightHand_VR";
+        string wristName = isLeft ? "wrist_l" : "wrist_r";
+
+        Transform existing = visualBase.Find(instanceName);
+        if (existing != null)
+        {
+            return FindRecursiveByName(existing, wristName);
+        }
+
+        GameObject prefab = Resources.Load<GameObject>(resPath);
+        if (prefab == null) return null;
+
+        // Hide old OpenXR hand mesh and disable old armature without disturbing sibling objects (e.g. gemstone)
+        Material fallbackMat = null;
+        string oldMeshName = isLeft ? "LeftHand" : "RightHand";
+        Transform oldMesh = visualBase.Find(oldMeshName);
+        if (oldMesh != null)
+        {
+            var oldSmr = oldMesh.GetComponent<SkinnedMeshRenderer>();
+            if (oldSmr != null)
+            {
+                fallbackMat = oldSmr.sharedMaterial;
+                oldSmr.enabled = false;
+            }
+        }
+        Transform oldArmature = visualBase.Find("Armature");
+        if (oldArmature != null)
+        {
+            oldArmature.gameObject.SetActive(false);
+        }
+
+        GameObject kbInstance = Instantiate(prefab, visualBase, false);
+        kbInstance.name = instanceName;
+        kbInstance.transform.localPosition = Vector3.zero;
+        kbInstance.transform.localRotation = Quaternion.identity;
+        kbInstance.transform.localScale = Vector3.one;
+        SetLayerRecursively(kbInstance, visualBase.gameObject.layer);
+
+        Material matToUse = kbMat != null ? kbMat : fallbackMat;
+        SkinnedMeshRenderer firstSmr = null;
+        foreach (var smr in kbInstance.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+        {
+            smr.updateWhenOffscreen = true;
+            smr.enabled = true;
+            if (matToUse != null) smr.sharedMaterial = matToUse;
+            if (firstSmr == null) firstSmr = smr;
+        }
+
+        Transform wristTf = FindRecursiveByName(kbInstance.transform, wristName);
+        Debug.Log($"[PlayerVR] Attached {instanceName}: active={kbInstance.activeInHierarchy}, layer={kbInstance.layer}, pos={kbInstance.transform.position}, scale={kbInstance.transform.lossyScale}, wrist={(wristTf != null ? wristTf.name : "NULL")}, smr={(firstSmr != null ? $"verts={firstSmr.sharedMesh?.vertexCount},bones={firstSmr.bones?.Length},bounds={firstSmr.bounds.size}" : "NULL")}, mat={(matToUse != null ? matToUse.name : "default")}");
+        return wristTf;
+    }
+
+    static void SetLayerRecursively(GameObject go, int layer)
+    {
+        if (go == null) return;
+        go.layer = layer;
+        for (int i = 0; i < go.transform.childCount; i++)
+        {
+            SetLayerRecursively(go.transform.GetChild(i).gameObject, layer);
+        }
+    }
+
+    static Transform FindRecursiveByName(Transform root, string targetName)
+    {
+        if (root == null) return null;
+        if (root.name == targetName) return root;
+        for (int i = 0; i < root.childCount; i++)
+        {
+            Transform found = FindRecursiveByName(root.GetChild(i), targetName);
+            if (found != null) return found;
+        }
+        return null;
     }
 
     /// <summary>
@@ -506,6 +647,9 @@ public class PlayerVR_GrabController : MonoBehaviour
 
     void LateUpdate()
     {
+        if (leftWristRef != null) leftWristRef.localPosition = defaultLeftWristLocalPos;
+        if (rightWristRef != null) rightWristRef.localPosition = defaultRightWristLocalPos;
+
         UpdateVisualHandPinning(leftHandGrab, leftHeldHandle, leftVisualBase, defaultLeftLocalPos, defaultLeftLocalRot, leftHandAnimator, ref leftIsPinned, isLeft: true);
         UpdateVisualHandPinning(rightHandGrab, rightHeldHandle, rightVisualBase, defaultRightLocalPos, defaultRightLocalRot, rightHandAnimator, ref rightIsPinned, isLeft: false);
     }
@@ -639,18 +783,27 @@ public class PlayerVR_GrabController : MonoBehaviour
                         }
 
                         if (handAnim != null) handAnim.SetWallContact(penetration);
+                        ClampVisualBaseOutsideHeads(hand, visualBase, ref isPinned);
                         return;
                     }
                 }
             }
         }
 
-        // 3. Normal untethered pose
+        // 3. Normal untethered pose: smoothly return hand back to controller/joystick origin
         if (isPinned)
         {
-            visualBase.localPosition = defaultPos;
-            visualBase.localRotation = defaultRot;
-            isPinned = false;
+            float t = 1f - Mathf.Exp(-Mathf.Max(1f, unpinReturnSpeed) * Time.deltaTime);
+            visualBase.localPosition = Vector3.Lerp(visualBase.localPosition, defaultPos, t);
+            visualBase.localRotation = Quaternion.Slerp(visualBase.localRotation, defaultRot, t);
+
+            if ((visualBase.localPosition - defaultPos).sqrMagnitude < 0.000001f &&
+                Quaternion.Angle(visualBase.localRotation, defaultRot) < 0.25f)
+            {
+                visualBase.localPosition = defaultPos;
+                visualBase.localRotation = defaultRot;
+                isPinned = false;
+            }
         }
         else
         {
@@ -659,6 +812,40 @@ public class PlayerVR_GrabController : MonoBehaviour
         }
 
         if (handAnim != null) handAnim.SetWallContact(0f);
+        ClampVisualBaseOutsideHeads(hand, visualBase, ref isPinned);
+    }
+
+    void ClampVisualBaseOutsideHeads(HandGrabSystem hand, Transform visualBase, ref bool isPinned)
+    {
+        if (!enableWallCollision || visualBase == null) return;
+        if (hand != null && (hand.IsHolding || hand.IsInCharacterInteraction)) return;
+
+        var heads = Viva.Characters.Interactions.HeadpatInteraction.Instances;
+        if (heads == null || heads.Count == 0) return;
+
+        Vector3 palmCenter = (hand != null && hand.handCollider != null)
+            ? hand.handCollider.bounds.center
+            : ((hand != null && hand.EffectiveTargetBone != null) ? hand.EffectiveTargetBone.position : visualBase.position);
+
+        float margin = palmThickness * 0.35f;
+        for (int i = 0; i < heads.Count; i++)
+        {
+            var hp = heads[i];
+            if (hp == null || !hp.EnableHeadSurfaceCollision) continue;
+
+            Vector3 hc = hp.HeadCollisionCenterWorld;
+            float minRadius = hp.HeadCollisionWorldRadius + margin;
+            Vector3 diff = palmCenter - hc;
+            float dist = diff.magnitude;
+            if (dist < minRadius)
+            {
+                Vector3 pushNorm = dist > 0.0001f ? (diff / dist) : Vector3.up;
+                Vector3 pushDelta = pushNorm * (minRadius - dist);
+                visualBase.position += pushDelta;
+                palmCenter += pushDelta;
+                isPinned = true;
+            }
+        }
     }
 
     void ProcessTrigger(float triggerValue, ref bool triggerActive, HandGrabSystem hand, PhysicsDoorHandle heldHandle)

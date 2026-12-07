@@ -95,6 +95,14 @@ public class DesktopHandDriver : MonoBehaviour
     [Tooltip("Finger width offset to bring visual hands nearly touching surfaces (meters)")]
     public float fingerWidthOffset = 0.018f;
 
+    [Header("Top-Surface & Head Cupping")]
+    [Tooltip("Forward pitch (degrees) toward the surface when touching heads or tables from above (positive = fingers tilt downward onto surface)")]
+    [Range(-25f, 25f)]
+    public float topSurfacePitchDegrees = 12f;
+    [Tooltip("How strongly the hand aligns to the head sphere tangent when touching or patting a head")]
+    [Range(0f, 1f)]
+    public float headCupAlignWeight = 0.75f;
+
     [Header("Safety Thresholds")]
     [Tooltip("Maximum allowed distance between physics hand and target before snapping")]
     public float maxDriftDistance = 1.5f;
@@ -225,8 +233,7 @@ public class DesktopHandDriver : MonoBehaviour
             leftHandGrab.visualGripPoint = leftHandVisual;
             leftHandGrab.gripPoint = leftHandVisual;
             leftHandGrab.visualWristBone = leftWristBone;
-            if (leftHandGrab.handAnimator == null && leftWristBone != null)
-                leftHandGrab.handAnimator = leftWristBone.GetComponentInChildren<HandAnimator>();
+            leftHandGrab.handAnimator = EnsureDesktopHandAnimator(leftHandGrab.handAnimator, leftWristBone, true, leftHandGrab);
             leftHandGrab.isKinematicallyDriven = false;
             leftHandGrab.OnItemGrabbed -= OnLeftGrabbed;
             leftHandGrab.OnItemGrabbed += OnLeftGrabbed;
@@ -238,8 +245,7 @@ public class DesktopHandDriver : MonoBehaviour
             rightHandGrab.visualGripPoint = rightHandVisual;
             rightHandGrab.gripPoint = rightHandVisual;
             rightHandGrab.visualWristBone = rightWristBone;
-            if (rightHandGrab.handAnimator == null && rightWristBone != null)
-                rightHandGrab.handAnimator = rightWristBone.GetComponentInChildren<HandAnimator>();
+            rightHandGrab.handAnimator = EnsureDesktopHandAnimator(rightHandGrab.handAnimator, rightWristBone, false, rightHandGrab);
             rightHandGrab.isKinematicallyDriven = false;
             rightHandGrab.OnItemGrabbed -= OnRightGrabbed;
             rightHandGrab.OnItemGrabbed += OnRightGrabbed;
@@ -254,6 +260,27 @@ public class DesktopHandDriver : MonoBehaviour
         }
 
         initialized = true;
+    }
+
+    HandAnimator EnsureDesktopHandAnimator(HandAnimator existing, Transform wristBone, bool isLeft, HandGrabSystem grab)
+    {
+        if (existing == null && wristBone != null)
+            existing = wristBone.GetComponent<HandAnimator>() ?? wristBone.GetComponentInChildren<HandAnimator>();
+
+        if (existing == null && wristBone != null)
+        {
+            existing = wristBone.gameObject.AddComponent<HandAnimator>();
+            existing.isLeftHand = isLeft;
+            existing.wrist = wristBone;
+            existing.handAnimator = wristBone.GetComponentInParent<Animator>();
+            existing.enableIdleLife = true;
+            existing.AutoFindFingerBones();
+        }
+
+        if (existing != null)
+            existing.grabSystem = grab;
+
+        return existing;
     }
 
     void EnsurePhysicsHands()
@@ -670,6 +697,9 @@ public class DesktopHandDriver : MonoBehaviour
         Vector3 nearestHitNormal = Vector3.zero;
         bool hitObstacle = false;
         float hitWallPenetration = 0f;
+        bool touchingHead = false;
+        Vector3 headCupNormal = Vector3.up;
+        float headCupProximity = 0f;
 
         if (enableWallCollision)
         {
@@ -734,6 +764,60 @@ public class DesktopHandDriver : MonoBehaviour
                     }
                 }
             }
+
+            // Clamp expectedPos outside nearby character head spheres so Desktop hands don't telescope inside heads
+            if (!hand.IsHolding)
+            {
+                var heads = Viva.Characters.Interactions.HeadpatInteraction.Instances;
+                Vector3 palmFwd = expectedRot * Vector3.forward;
+                Vector3 palmApprox = expectedPos + palmFwd * 0.045f;
+
+                if (hand.IsInCharacterInteraction)
+                {
+                    for (int i = 0; i < heads.Count; i++)
+                    {
+                        var hp = heads[i];
+                        if (hp != null && hp.IsActive && hp.ActiveHand == hand)
+                        {
+                            Vector3 diff = palmApprox - hp.HeadCollisionCenterWorld;
+                            headCupNormal = diff.sqrMagnitude > 0.0001f ? diff.normalized : Vector3.up;
+                            touchingHead = true;
+                            headCupProximity = 1f;
+                            break;
+                        }
+                    }
+                }
+                else
+                {
+                    for (int i = 0; i < heads.Count; i++)
+                    {
+                        var hp = heads[i];
+                        if (hp == null || !hp.EnableHeadSurfaceCollision) continue;
+
+                        Vector3 hc = hp.HeadCollisionCenterWorld;
+                        float minRadius = hp.HeadCollisionWorldRadius + (palmThickness * 0.35f);
+                        Vector3 diff = palmApprox - hc;
+                        float dist = diff.magnitude;
+                        if (dist < minRadius + 0.025f)
+                        {
+                            Vector3 pushNorm = dist > 0.0001f ? (diff / dist) : Vector3.up;
+                            touchingHead = true;
+                            headCupNormal = pushNorm;
+                            headCupProximity = Mathf.Max(headCupProximity, Mathf.Clamp01(1f - (dist - minRadius) / 0.025f));
+
+                            if (dist < minRadius)
+                            {
+                                float pushDist = minRadius - dist;
+                                expectedPos += pushNorm * pushDist;
+                                palmApprox = expectedPos + palmFwd * 0.045f;
+                                nearestHitNormal = pushNorm;
+                                hitObstacle = true;
+                                hitWallPenetration = Mathf.Max(hitWallPenetration, Mathf.Clamp01(pushDist / Mathf.Max(0.01f, fingerForwardReach)));
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         Vector3 physicsPos = hand.transform.position;
@@ -763,23 +847,25 @@ public class DesktopHandDriver : MonoBehaviour
             driftSqr = 0f;
         }
 
-        // 4. Smooth visual placement & wall/table-conforming rotation:
+        // 4. Smooth visual placement & wall/table/head-conforming rotation:
         Vector3 finalPos = expectedPos;
         Quaternion finalRot = expectedRot;
 
-        // If touching a wall or table, conform the hand to the surface (matching openviva021)
-        if (hitObstacle && nearestHitNormal.sqrMagnitude > 0.01f && hitWallPenetration > 0.01f)
+        if (touchingHead && headCupAlignWeight > 0.001f)
         {
-            if (nearestHitNormal.y > 0.5f)
+            Vector3 surfUp = Vector3.Slerp(Vector3.up, headCupNormal, 0.75f).normalized;
+            expectedRot = AlignPalmToSurface(bone, expectedRot, surfUp, topSurfacePitchDegrees, headCupAlignWeight * headCupProximity);
+            finalRot = expectedRot;
+        }
+        // If touching a wall or table, conform the hand to the surface (matching openviva021)
+        else if (hitObstacle && nearestHitNormal.sqrMagnitude > 0.01f && hitWallPenetration > 0.01f)
+        {
+            if (nearestHitNormal.y > 0.35f)
             {
-                // On a horizontal table/counter surface, flatten pitch so palm rests flat against the table
-                Vector3 flatFwd = Vector3.ProjectOnPlane(cameraTransform.forward, Vector3.up).normalized;
-                if (flatFwd.sqrMagnitude > 0.01f)
-                {
-                    Quaternion flatRot = Quaternion.LookRotation(flatFwd, Vector3.up);
-                    expectedRot = Quaternion.Slerp(expectedRot, flatRot * rotOffset, hitWallPenetration * 0.7f);
-                    finalRot = expectedRot;
-                }
+                // Colliding from above with a surface/table: align palm flat onto surface with gentle forward cup pitch
+                float flatBlend = Mathf.Clamp01(Mathf.Max(0.25f, hitWallPenetration * 1.35f));
+                expectedRot = AlignPalmToSurface(bone, expectedRot, nearestHitNormal.normalized, topSurfacePitchDegrees, flatBlend);
+                finalRot = expectedRot;
             }
             else
             {
@@ -804,13 +890,6 @@ public class DesktopHandDriver : MonoBehaviour
         {
             float driftDist = Mathf.Sqrt(driftSqr);
             float blend = Mathf.Clamp01((driftDist - 0.02f) / 0.06f);
-
-            // If player pulls away beyond visual arm extension (e.g. 0.35m), fade blend so visual hand doesn't stretch
-            if (driftDist > 0.35f)
-            {
-                float fadeOut = Mathf.Clamp01((driftDist - 0.35f) / 0.25f);
-                blend *= (1f - fadeOut);
-            }
 
             finalPos = Vector3.Lerp(expectedPos, physicsPos, blend);
             finalRot = Quaternion.Slerp(expectedRot, hand.transform.rotation, blend);
@@ -839,6 +918,26 @@ public class DesktopHandDriver : MonoBehaviour
                 if (rogueRb != null) Destroy(rogueRb);
             }
         }
+    }
+
+    static Quaternion AlignPalmToSurface(Transform wristBone, Quaternion baseRot, Vector3 surfaceNormal, float cupPitchDeg, float blend)
+    {
+        if (wristBone == null || blend <= 0.0001f) return baseRot;
+        var handSurf = wristBone.GetComponent<HandSurfaceCollision>() ?? wristBone.GetComponentInChildren<HandSurfaceCollision>();
+        if (handSurf == null || !handSurf.IsInitialized) return baseRot;
+
+        Vector3 palmOut = (baseRot * handSurf.LocalPalmNormal).normalized;
+        Vector3 palmFwd = (baseRot * handSurf.LocalPalmForward).normalized;
+
+        Quaternion align = Quaternion.FromToRotation(palmOut, -surfaceNormal);
+        Vector3 alignedFwd = align * palmFwd;
+        Vector3 lateralAxis = Vector3.Cross(surfaceNormal, alignedFwd);
+        Quaternion cupTilt = lateralAxis.sqrMagnitude > 1e-5f
+            ? Quaternion.AngleAxis(cupPitchDeg, lateralAxis.normalized)
+            : Quaternion.identity;
+
+        Quaternion targetRot = cupTilt * align * baseRot;
+        return Quaternion.Slerp(baseRot, targetRot, Mathf.Clamp01(blend));
     }
 
     #region Reach Controls (called by PlayerKB_GrabController)

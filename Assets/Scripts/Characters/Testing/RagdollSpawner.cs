@@ -365,12 +365,6 @@ public class RagdollSpawner : MonoBehaviour
 
     private void AssignAnimatorController(GameObject characterRoot, RuntimeAnimatorController animatorController)
     {
-        if (animatorController == null)
-        {
-            Debug.LogWarning("[Chara Loader] No Animator Controller specified.");
-            return;
-        }
-
         Animator animator = characterRoot.GetComponentInChildren<Animator>(true);
         if (animator == null)
         {
@@ -378,25 +372,24 @@ public class RagdollSpawner : MonoBehaviour
             return;
         }
 
-        if (animatorController != null)
+        RuntimeAnimatorController controllerToUse = animatorController;
+        if (characterRoot.GetComponent<Viva.Dolls.DollInstance>() == null)
         {
-            RuntimeAnimatorController controllerToUse = animatorController;
-            if (characterRoot.GetComponent<Viva.Dolls.DollInstance>() == null)
+            RuntimeAnimatorController vivaOverride = Resources.Load<RuntimeAnimatorController>("Animation/VivaHeadpatOverride");
+            if (vivaOverride != null)
             {
-                RuntimeAnimatorController vivaOverride = Resources.Load<RuntimeAnimatorController>("Animation/VivaHeadpatOverride");
-                if (vivaOverride != null)
-                {
-                    controllerToUse = vivaOverride;
-                }
+                controllerToUse = vivaOverride;
             }
+        }
 
-            animator.runtimeAnimatorController = controllerToUse;
-            animator.applyRootMotion = false;
-            Debug.Log($"[Chara Loader] Assigned Animator Controller: {controllerToUse}");
-        }
-        else
+        if (controllerToUse == null)
         {
-            Debug.LogError($"[Chara Loader] Failed to load Animator Controller: {animatorController}");
+            Debug.LogWarning("[Chara Loader] No Animator Controller specified.");
+            return;
         }
+
+        animator.runtimeAnimatorController = controllerToUse;
+        animator.applyRootMotion = false;
+        Debug.Log($"[Chara Loader] Assigned Animator Controller: {controllerToUse}");
     }
 }

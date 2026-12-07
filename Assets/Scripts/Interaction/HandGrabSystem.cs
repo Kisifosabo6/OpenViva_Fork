@@ -49,6 +49,7 @@ public class HandGrabSystem : MonoBehaviour
 
     // State
     public GrabbableItem HeldItem { get; private set; }
+    public Collider[] HeldItemColliders => heldItemColliders;
     public bool IsHolding => HeldItem != null;
     public bool IsInCharacterInteraction { get; set; }
     public Vector3 HandVelocity => HandRigidbody != null ? HandRigidbody.linearVelocity : Vector3.zero;
@@ -613,6 +614,97 @@ public class HandGrabSystem : MonoBehaviour
         if (playerCollider == null)
         {
             playerCollider = Object.FindFirstObjectByType<CharacterController>();
+        }
+    }
+
+    /// <summary>
+    /// Aligns the hand's PhysX/trigger collider to the real bone-measured palm box.
+    /// In VR (kinematic controller), places a trigger BoxCollider directly on the wrist bone so
+    /// headpatting & interactions trigger at the real palm rather than an oversized controller sphere.
+    /// In Desktop (dynamic PhysicsHand), updates the BoxCollider size & offset to match the palm.
+    /// </summary>
+    public void SyncPalmColliderToBones(Transform wristBone, Vector3 localPalmCenter, Quaternion localPalmRot, Vector3 localPalmSize)
+    {
+        if (wristBone == null) return;
+
+        if (isKinematicallyDriven)
+        {
+            // VR hand: put an exact-fit trigger BoxCollider on the wrist bone (compound child of Controller Rigidbody)
+            Transform existingProxy = wristBone.Find("PalmColliderProxy");
+            GameObject proxyGo = existingProxy != null ? existingProxy.gameObject : new GameObject("PalmColliderProxy");
+            if (existingProxy == null)
+            {
+                proxyGo.transform.SetParent(wristBone, false);
+                proxyGo.layer = gameObject.layer;
+                proxyGo.tag = gameObject.tag;
+            }
+            proxyGo.transform.localPosition = localPalmCenter;
+            proxyGo.transform.localRotation = localPalmRot;
+            proxyGo.transform.localScale = Vector3.one;
+
+            var box = proxyGo.GetComponent<BoxCollider>();
+            if (box == null) box = proxyGo.AddComponent<BoxCollider>();
+            box.size = localPalmSize;
+            box.center = Vector3.zero;
+            box.isTrigger = true;
+
+            // Replace/shrink any oversized fallback SphereCollider on the controller root
+            if (handCollider is SphereCollider fallbackSphere && fallbackSphere.gameObject == gameObject)
+            {
+                fallbackSphere.enabled = false;
+            }
+            handCollider = box;
+        }
+        else
+        {
+            // Desktop PhysicsHand: place/align solid BoxCollider on a child proxy so it matches the wrist's real palm orientation
+            Transform existingProxy = transform.Find("PalmColliderProxy");
+            GameObject proxyGo = existingProxy != null ? existingProxy.gameObject : new GameObject("PalmColliderProxy");
+            if (existingProxy == null)
+            {
+                proxyGo.transform.SetParent(transform, false);
+                proxyGo.layer = gameObject.layer;
+                proxyGo.tag = gameObject.tag;
+            }
+            float wScale = (Mathf.Abs(wristBone.lossyScale.x) + Mathf.Abs(wristBone.lossyScale.y) + Mathf.Abs(wristBone.lossyScale.z)) / 3f;
+            float tScale = (Mathf.Abs(transform.lossyScale.x) + Mathf.Abs(transform.lossyScale.y) + Mathf.Abs(transform.lossyScale.z)) / 3f;
+            float scaleRatio = tScale > 0.0001f ? wScale / tScale : 1f;
+
+            proxyGo.transform.localPosition = localPalmCenter * scaleRatio;
+            proxyGo.transform.localRotation = localPalmRot;
+            proxyGo.transform.localScale = Vector3.one;
+
+            var proxyBox = proxyGo.GetComponent<BoxCollider>();
+            if (proxyBox == null) proxyBox = proxyGo.AddComponent<BoxCollider>();
+            Vector3 scaledSize = localPalmSize * scaleRatio;
+            // Include slight extra length forward along palm (+Z of localPalmRot) to cover proximal fingers
+            proxyBox.size = new Vector3(scaledSize.x, scaledSize.y, scaledSize.z * 1.35f);
+            proxyBox.center = new Vector3(0f, 0f, scaledSize.z * 0.175f);
+            proxyBox.isTrigger = false;
+
+            // Disable the generic unrotated root BoxCollider if present
+            var rootBox = GetComponent<BoxCollider>();
+            if (rootBox != null) rootBox.enabled = false;
+            handCollider = proxyBox;
+
+            // Ensure player colliders ignore the newly aligned proxyBox
+            if (playerCollider == null) FindPlayerCollider();
+            if (playerCollider != null) Physics.IgnoreCollision(proxyBox, playerCollider, true);
+            Transform playerRoot = playerCollider != null ? playerCollider.transform.root : null;
+            if (playerRoot != null)
+            {
+                foreach (var c in playerRoot.GetComponentsInChildren<Collider>(true))
+                {
+                    if (c != null && c != proxyBox) Physics.IgnoreCollision(proxyBox, c, true);
+                }
+            }
+            foreach (var otherHand in FindObjectsByType<HandGrabSystem>(FindObjectsSortMode.None))
+            {
+                if (otherHand != null && otherHand != this && otherHand.handCollider != null)
+                {
+                    Physics.IgnoreCollision(proxyBox, otherHand.handCollider, true);
+                }
+            }
         }
     }
 

@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
+using Viva.Characters;
 using Viva.Interaction;
 
 /// <summary>
@@ -10,6 +11,7 @@ using Viva.Interaction;
 /// for Unity 6, URP, and the new interaction/movement system.
 /// </summary>
 [RequireComponent(typeof(NavMeshAgent))]
+[DefaultExecutionOrder(140)]
 public class CharacterAI : MonoBehaviour
 {
     public enum CompanionState
@@ -66,6 +68,7 @@ public class CharacterAI : MonoBehaviour
     public float maxBlinkInterval = 5.5f;
 
     [Header("Voice & Audio")]
+    public string voiceSetName = "shinobu";
     public AudioSource voiceSource;
     [Tooltip("Enable periodic idle chatter.")]
     public bool enableIdleVoice = true;
@@ -87,12 +90,17 @@ public class CharacterAI : MonoBehaviour
     [SerializeField] private NavMeshAgent agent;
     [SerializeField] private Animator animator;
     [SerializeField] private CharacterInteractable interactable;
+    [SerializeField] private CharacterVoiceController voiceController;
+
+    public CharacterVoiceController VoiceController => voiceController;
 
     // Animation parameter hashes
     private static readonly int SpeedHash = Animator.StringToHash("speed");
     private static readonly int ForwardSpeedHash = Animator.StringToHash("forwardSpeed");
     private static readonly int SidewaysSpeedHash = Animator.StringToHash("sidewaysSpeed");
     private static readonly int VelocityXHash = Animator.StringToHash("VelocityX");
+    private static readonly int SyncLocomotionHappyHash = Animator.StringToHash("sync_locomotion_happy");
+    private static readonly int SyncLocomotionAngryHash = Animator.StringToHash("sync_locomotion_angry");
     private static readonly int HeadpatProperHash = Animator.StringToHash("HeadpatProper");
 
     // Valid parameter cache to prevent missing parameter errors
@@ -103,9 +111,11 @@ public class CharacterAI : MonoBehaviour
     private float currentAnimSpeed = 0f;
     private float currentForwardSpeed = 0f;
     private float currentSidewaysSpeed = 0f;
+    private float locomotionCyclePhase = 0f;
     private Vector3 lastPosition = Vector3.zero;
     private Vector3 smoothedVelocity = Vector3.zero;
     private Quaternion lastHeadRot = Quaternion.identity;
+    private Quaternion lastHeadDelta = Quaternion.identity;
     private float smoothedLookWeight = 0f;
     private Vector3 smoothedLookPoint = Vector3.zero;
     private bool hasSmoothedLookPoint = false;
@@ -159,6 +169,7 @@ public class CharacterAI : MonoBehaviour
 
         CacheAnimatorParameters();
         SetupAudioSource();
+        SetupVoiceController();
         SetupNavAgent();
         AutoDetectBones();
         CacheBlendShapes();
@@ -204,7 +215,7 @@ public class CharacterAI : MonoBehaviour
         if (!isPreviewMode)
         {
             // Friendly greet on spawn
-            PlayRandomVoice(greetClips);
+            SpeakFromPoolOrLine(greetClips, VoiceLine.GIGGLE);
         }
     }
 
@@ -261,6 +272,34 @@ public class CharacterAI : MonoBehaviour
         voiceSource.maxDistance = 25.0f;
         voiceSource.rolloffMode = AudioRolloffMode.Linear;
         voiceSource.playOnAwake = false;
+    }
+
+    private void SetupVoiceController()
+    {
+        if (voiceController == null)
+        {
+            voiceController = GetComponent<CharacterVoiceController>();
+            if (voiceController == null)
+            {
+                voiceController = gameObject.AddComponent<CharacterVoiceController>();
+            }
+        }
+        voiceController.isPreviewMode = isPreviewMode;
+        voiceController.Initialize(voiceSource, animator, voiceSetName);
+    }
+
+    public void SetVoiceSet(string setName)
+    {
+        if (string.IsNullOrEmpty(setName)) return;
+        voiceSetName = setName;
+        if (voiceController == null)
+        {
+            SetupVoiceController();
+        }
+        else
+        {
+            voiceController.SetVoiceSet(setName);
+        }
     }
 
     private void SetupNavAgent()
@@ -674,6 +713,11 @@ public class CharacterAI : MonoBehaviour
         SetAnimatorFloat(SidewaysSpeedHash, currentSidewaysSpeed);
         SetAnimatorFloat(SpeedHash, currentAnimSpeed);
 
+        float cycleRate = isMoving ? Mathf.Max(0.8f, currentAnimSpeed) : 0.4f;
+        locomotionCyclePhase = (locomotionCyclePhase + Time.deltaTime * cycleRate) % 1f;
+        SetAnimatorFloat(SyncLocomotionHappyHash, locomotionCyclePhase);
+        SetAnimatorFloat(SyncLocomotionAngryHash, locomotionCyclePhase);
+
         // Backward compatibility for existing VelocityX blend trees (only if parameter exists)
         SetAnimatorFloat(VelocityXHash, isMoving ? 1f : 0f);
     }
@@ -694,6 +738,7 @@ public class CharacterAI : MonoBehaviour
         if (smoothedLookWeight <= 0.001f)
         {
             hasSmoothedLookPoint = false;
+            lastHeadDelta = Quaternion.Slerp(lastHeadDelta, Quaternion.identity, Time.deltaTime * 6f);
             return;
         }
 
@@ -712,24 +757,29 @@ public class CharacterAI : MonoBehaviour
 
         float smoothEase = EaseInOutCubic(smoothedLookWeight);
 
-        // 1. Rotate neck
+        // 1. Rotate neck slightly toward target pitch
         if (neckBone != null)
         {
             Vector3 neckEuler = neckBone.localEulerAngles;
             float pitchOffset = Mathf.Atan2(-eyesToTarget.y, Mathf.Sqrt(eyesToTarget.x * eyesToTarget.x + eyesToTarget.z * eyesToTarget.z)) * Mathf.Rad2Deg;
             pitchOffset = Mathf.Clamp(pitchOffset * 0.25f, -maxNeckPitch, maxNeckPitch);
             neckEuler.x += pitchOffset;
-            neckBone.localEulerAngles = Vector3.LerpUnclamped(neckBone.localEulerAngles, neckEuler, smoothEase * 0.5f);
+            neckBone.localEulerAngles = Vector3.LerpUnclamped(neckBone.localEulerAngles, neckEuler, smoothEase * 0.4f);
         }
 
-        // 2. Rotate head
+        // 2. Rotate head using axis-independent world delta from character forward (works on both Dolls and Humanoid .viva)
         Quaternion cachedHeadRot = headBone.rotation;
-        Quaternion targetLookRot = Quaternion.LookRotation(eyesToTarget.normalized, Vector3.up);
+        Quaternion rawDelta = Quaternion.FromToRotation(transform.forward, eyesToTarget.normalized);
+        rawDelta.ToAngleAxis(out float angle, out Vector3 axis);
+        if (angle > 180f) angle -= 360f;
+        angle = Mathf.Clamp(angle, -maxHeadAngle, maxHeadAngle);
+        Quaternion clampedDelta = axis.sqrMagnitude > 0.0001f
+            ? Quaternion.AngleAxis(angle, axis)
+            : Quaternion.identity;
 
-        // Clamp head rotation angle relative to character forward
-        Quaternion clampedLookRot = Quaternion.RotateTowards(transform.rotation, targetLookRot, maxHeadAngle);
-
-        headBone.rotation = Quaternion.Slerp(cachedHeadRot, clampedLookRot, smoothEase * 0.8f);
+        lastHeadDelta = Quaternion.Slerp(lastHeadDelta, clampedDelta, Mathf.Clamp01(Time.deltaTime * 8f));
+        Quaternion targetHeadRot = lastHeadDelta * cachedHeadRot;
+        headBone.rotation = Quaternion.Slerp(cachedHeadRot, targetHeadRot, smoothEase * 0.85f);
 
         // 3. Eye tracking (if Humanoid eye bones exist)
         UpdateEyeTracking(smoothedLookPoint, smoothEase);
@@ -893,12 +943,12 @@ public class CharacterAI : MonoBehaviour
 
     private void UpdateIdleChatter()
     {
-        if (!enableIdleVoice || voiceSource.isPlaying || currentState != CompanionState.Idle) return;
+        if (!enableIdleVoice || (voiceSource != null && voiceSource.isPlaying) || currentState != CompanionState.Idle) return;
 
         if (Time.time >= nextIdleVoiceTime)
         {
             nextIdleVoiceTime = Time.time + Random.Range(minIdleVoiceInterval, maxIdleVoiceInterval);
-            PlayRandomVoice(idleClips);
+            SpeakFromPoolOrLine(idleClips, VoiceLine.MISC_IDLE);
         }
     }
 
@@ -912,22 +962,21 @@ public class CharacterAI : MonoBehaviour
         {
             case "Follow":
                 SetFollowing(true);
-                PlayRandomVoice(followClips);
+                SpeakFromPoolOrLine(followClips, VoiceLine.WIN);
                 break;
 
             case "Stop":
                 SetFollowing(false);
-                PlayRandomVoice(stopClips);
+                SpeakFromPoolOrLine(stopClips, VoiceLine.STOP);
                 break;
 
             case "Wave":
                 TriggerWave();
-                PlayRandomVoice(greetClips);
                 break;
 
             case "Headpat":
                 TriggerHeadpat();
-                PlayRandomVoice(headpatClips);
+                SpeakFromPoolOrLine(headpatClips, VoiceLine.HEADPAT_HAPPY);
                 break;
 
             case "Knockdown":
@@ -959,11 +1008,11 @@ public class CharacterAI : MonoBehaviour
         SetFollowing(!isFollowing);
         if (isFollowing)
         {
-            PlayRandomVoice(followClips);
+            SpeakFromPoolOrLine(followClips, VoiceLine.WIN);
         }
         else
         {
-            PlayRandomVoice(stopClips);
+            SpeakFromPoolOrLine(stopClips, VoiceLine.STOP);
         }
     }
 
@@ -1067,7 +1116,7 @@ public class CharacterAI : MonoBehaviour
                 isFollowing = false;
                 agent.isStopped = false;
                 agent.SetDestination(navHit.position);
-                PlayRandomVoice(followClips);
+                SpeakFromPoolOrLine(followClips, VoiceLine.WIN);
             }
         }
     }
@@ -1075,6 +1124,21 @@ public class CharacterAI : MonoBehaviour
     #endregion
 
     #region Voice Helper Methods
+
+    public void SpeakFromPoolOrLine(List<AudioClip> pool, VoiceLine fallbackLine)
+    {
+        if (pool != null && pool.Count > 0)
+        {
+            PlayRandomVoice(pool);
+            return;
+        }
+        voiceController?.Speak(fallbackLine);
+    }
+
+    public void Speak(VoiceLine line, bool bindToCurrentAnim = false)
+    {
+        voiceController?.Speak(line, bindToCurrentAnim);
+    }
 
     public void PlayVoice(AudioClip clip)
     {

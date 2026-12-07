@@ -159,6 +159,7 @@ public class CharacterAnimationOverlay : MonoBehaviour
         if (_selectedClip != null && _targetTranslator != null)
         {
             EnsureIsolatedProxy();
+            ResetIsolatedProxyWeights();
             if (canIsolateFace)
             {
                 if (!_isPaused && _selectedClip.length > 0.001f)

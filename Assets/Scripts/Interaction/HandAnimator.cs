@@ -13,6 +13,7 @@
 /// Replicates old OpenViva's FingerAnimator + HandAnimationSystem with code-driven poses
 /// since the new project has no gesture animation clips.
 /// </summary>
+[DefaultExecutionOrder(200)]
 public class HandAnimator : MonoBehaviour
 {
     public enum Gesture
@@ -33,7 +34,12 @@ public class HandAnimator : MonoBehaviour
 
     [Header("References")]
     public Animator handAnimator;
+    public HandGrabSystem grabSystem;
     public bool isLeftHand;
+
+    [Header("Bone Surface Collision")]
+    [Tooltip("Enable bone-accurate palm and per-finger conforming against walls, heads, and held items")]
+    public bool enableBoneCollision = true;
 
     [Header("Finger Bones")]
     [Tooltip("5 fingers × 3 bones = 15. Order: thumb(3), index(3), middle(3), ring(3), pinky(3)")]
@@ -102,6 +108,13 @@ public class HandAnimator : MonoBehaviour
     // Smoothed finger curls (0=rest, 1=fully curled)
     float[] currentFingerCurls = new float[5];
     float[] targetFingerCurls = new float[5];
+    float[] resolvedFingerCurls = new float[5];
+    float[] scratchBaseCurls = new float[5];
+    HandSurfaceCollision surfaceCollision;
+
+    public bool HasRestPose => hasRestPose;
+    public Quaternion GetRestRotation(int index) =>
+        (restPose != null && index >= 0 && index < restPose.Length) ? restPose[index] : Quaternion.identity;
 
     [Header("Wall Contact Flattening")]
     [Tooltip("How much fingers flatten against a wall (0=normal, 1=fully flat against surface)")]
@@ -115,6 +128,20 @@ public class HandAnimator : MonoBehaviour
     public float thumb1Spread = 14.3f;
     [Tooltip("Thumb 3 tip flatten angle in degrees (Blender X -0.1 rad = -5.7 deg)")]
     public float thumb3Pitch = -5.7f;
+
+    [Header("Anatomical Limits (Collision & Wall Flatten)")]
+    [Tooltip("Max outward curl past rest pose for fingers 1-4 (0 = strict Blender flat rest pose)")]
+    [Range(-0.08f, 0f)]
+    public float minFingerExtendCurl = 0f;
+    [Tooltip("Max weight toward the Blender flat-thumb pose (thumb1Pitch / thumb1Spread / thumb3Pitch)")]
+    [Range(0f, 1f)]
+    public float maxThumbRetractWeight = 1f;
+    [Tooltip("Max inward curl when collision forces fingers 1-4 to bend innards")]
+    [Range(0f, 1f)]
+    public float maxFingerCollisionCurl = 0.65f;
+    [Tooltip("Max inward curl when collision forces the thumb to bend innards")]
+    [Range(0f, 0.85f)]
+    public float maxThumbCollisionCurl = 0.55f;
 
     [Header("Idle Life / Organic Breathing")]
     [Tooltip("Enable subtle organic breathing & micro-motion when idle (feels alive without importing incompatible FBX clips)")]
@@ -138,6 +165,22 @@ public class HandAnimator : MonoBehaviour
         AutoFindFingerBones();
         if (!hasRestPose)
             SaveRestPose();
+
+        EnsureSurfaceCollisionInitialized();
+    }
+
+    void EnsureSurfaceCollisionInitialized()
+    {
+        if (grabSystem == null)
+            grabSystem = GetComponentInParent<HandGrabSystem>();
+
+        if (!enableBoneCollision || !hasRestPose) return;
+
+        if (surfaceCollision == null)
+            surfaceCollision = GetComponent<HandSurfaceCollision>() ?? gameObject.AddComponent<HandSurfaceCollision>();
+
+        if (surfaceCollision != null && !surfaceCollision.IsInitialized)
+            surfaceCollision.Initialize(this, grabSystem);
     }
 
     void Update()
@@ -187,7 +230,13 @@ public class HandAnimator : MonoBehaviour
         if (!hasRestPose || fingerBones == null || fingerBones.Length < 15) return;
         if (fingerBones[0] == null) return;
 
-        // When holding a pinch item, code-drives the delicate pinch pose so fingers are not fully closed
+        if (enableBoneCollision && (surfaceCollision == null || !surfaceCollision.IsInitialized))
+        {
+            EnsureSurfaceCollisionInitialized();
+        }
+
+        // When holding a pinch item (or when no AnimatorController drives hold clips), drive procedural grip curl
+        // before HandSurfaceCollision wraps fingers onto the held object's colliders
         if (isHolding)
         {
             if (isPinchHold)
@@ -198,15 +247,59 @@ public class HandAnimator : MonoBehaviour
                 ApplyFingerCurl(3, 0.20f); // ring (relaxed, not closed)
                 ApplyFingerCurl(4, 0.15f); // pinky (relaxed, not closed)
             }
+            else if (handAnimator == null || handAnimator.runtimeAnimatorController == null)
+            {
+                ApplyFingerCurl(0, 0.55f);
+                ApplyFingerCurl(1, 0.72f);
+                ApplyFingerCurl(2, 0.72f);
+                ApplyFingerCurl(3, 0.72f);
+                ApplyFingerCurl(4, 0.72f);
+            }
+
+            if (enableBoneCollision && surfaceCollision != null && grabSystem != null)
+            {
+                surfaceCollision.SyncOpenCurlState(currentFingerCurls);
+                surfaceCollision.SolveHeldObjectFingers(grabSystem.HeldItemColliders, Time.deltaTime);
+            }
             return;
+        }
+
+        if (surfaceCollision != null)
+        {
+            surfaceCollision.ResetHeldState();
         }
 
         bool hasGesture = currentGesture != Gesture.None;
         bool hasVrInput = currentGrip > 0.01f || currentTrigger > 0.01f;
         bool hasWallContact = currentWallContact > 0.005f;
+        bool hasProceduralCurls = hasGesture || hasVrInput || enableIdleLife;
 
-        // Apply programmatic finger curls (VR inputs, gestures, or organic idle breathing)
-        if (hasGesture || hasVrInput || enableIdleLife)
+        if (enableBoneCollision && surfaceCollision != null && surfaceCollision.IsInitialized)
+        {
+            bool isInHeadpat = grabSystem != null && grabSystem.IsInCharacterInteraction;
+            surfaceCollision.BeginOpenHandFrame(isInHeadpat, Time.deltaTime);
+
+            for (int f = 0; f < 5; f++)
+            {
+                float c = hasProceduralCurls ? currentFingerCurls[f] : 0f;
+                if (hasWallContact && !isInHeadpat) c = Mathf.Lerp(c, 0f, currentWallContact);
+                scratchBaseCurls[f] = c;
+            }
+
+            surfaceCollision.SolveOpenHandFingers(scratchBaseCurls, Time.deltaTime, resolvedFingerCurls, out bool anyDeviatesFromDesired);
+
+            if (hasProceduralCurls || anyDeviatesFromDesired)
+            {
+                for (int f = 0; f < 5; f++)
+                {
+                    ApplyFingerCurl(f, resolvedFingerCurls[f]);
+                }
+            }
+            return;
+        }
+
+        // Legacy fallback when bone collision is disabled
+        if (hasProceduralCurls)
         {
             for (int f = 0; f < 5; f++)
             {
@@ -214,7 +307,6 @@ public class HandAnimator : MonoBehaviour
             }
         }
 
-        // When contacting a wall, extend & flatten fingers against the wall plane
         if (hasWallContact)
         {
             ApplyWallFlatten(currentWallContact);
@@ -393,11 +485,11 @@ public class HandAnimator : MonoBehaviour
                 break;
 
             case Gesture.Headpat:
-                targetFingerCurls[0] = 0.05f;
-                targetFingerCurls[1] = 0.08f;
-                targetFingerCurls[2] = 0.12f;
-                targetFingerCurls[3] = 0.12f;
-                targetFingerCurls[4] = 0.15f;
+                targetFingerCurls[0] = 0.10f;
+                targetFingerCurls[1] = 0.16f;
+                targetFingerCurls[2] = 0.20f;
+                targetFingerCurls[3] = 0.20f;
+                targetFingerCurls[4] = 0.22f;
                 break;
 
             case Gesture.HeadpatScrub:
@@ -438,125 +530,161 @@ public class HandAnimator : MonoBehaviour
         }
     }
 
-    /// <summary>Apply smoothed curl to one finger (3 joints) with anatomical joint progression, thumb opposition, and palm convergence.</summary>
-    void ApplyFingerCurl(int fingerIndex, float curl)
+    /// <summary>
+    /// Computes local rotations for all 3 joints of one finger without mutating scene transforms.
+    /// Negative curl on thumb blends toward the calibrated Blender flat-thumb pose (capped by maxThumbRetractWeight);
+    /// fingers 1-4 clamp at minFingerExtendCurl (0 = strict flat rest pose).
+    /// </summary>
+    public void ComputeFingerRotations(int fingerIndex, float curl, out Quaternion q0, out Quaternion q1, out Quaternion q2)
     {
-        curl = Mathf.Clamp01(curl);
+        int baseIndex = fingerIndex * 3;
+        q0 = GetRestRotation(baseIndex);
+        q1 = GetRestRotation(baseIndex + 1);
+        q2 = GetRestRotation(baseIndex + 2);
+
+        if (!hasRestPose || fingerBones == null) return;
 
         if (fingerIndex == 0)
         {
-            // === THUMB (3 joints) ===
-            // Joint 0: thumb1 (metacarpal opposition across palm)
-            // Joint 1: thumb2 (proximal phalanx flexion)
-            // Joint 2: thumb3 (distal phalanx flexion)
             if (fingerBones.Length < 3) return;
 
-            // Base curl offsets
-            float t1Pitch = thumb1CurlPitch * curl;
-            float t1Yaw = (isLeftHand ? thumb1CurlYaw : -thumb1CurlYaw) * curl;
-            float t1Roll = (isLeftHand ? thumb1CurlRoll : -thumb1CurlRoll) * curl;
-            Vector3 t1Euler = new Vector3(t1Pitch, t1Yaw, t1Roll);
-
-            Vector3 t2Euler = new Vector3(thumb2CurlFlex * curl, 0f, 0f);
-            Vector3 t3Euler = new Vector3(thumb3CurlFlex * curl, 0f, 0f);
-
-            // Special Pose: Thumbs Up
-            if (currentThumbsUpBlend > 0.001f)
+            if (curl >= 0f)
             {
-                Vector3 tu1 = new Vector3(
-                    thumbsUpPitch,
-                    isLeftHand ? thumbsUpYaw : -thumbsUpYaw,
-                    isLeftHand ? thumbsUpRoll : -thumbsUpRoll
-                );
-                Vector3 tu2 = new Vector3(thumbsUpJoint2, 0f, 0f);
-                Vector3 tu3 = new Vector3(thumbsUpJoint3, 0f, 0f);
-
-                t1Euler = Vector3.Lerp(t1Euler, tu1, currentThumbsUpBlend);
-                t2Euler = Vector3.Lerp(t2Euler, tu2, currentThumbsUpBlend);
-                t3Euler = Vector3.Lerp(t3Euler, tu3, currentThumbsUpBlend);
+                ComputeThumbFlexRotations(Mathf.Clamp01(curl), out q0, out q1, out q2);
             }
-
-            // Special Pose: Pinch
-            if (currentPinchBlend > 0.001f)
+            else
             {
-                Vector3 p1 = new Vector3(
-                    -14f,
-                    isLeftHand ? 50f : -50f,
-                    isLeftHand ? -14f : 14f
-                );
-                Vector3 p2 = new Vector3(28f, 0f, 0f);
-                Vector3 p3 = new Vector3(24f, 0f, 0f);
-
-                t1Euler = Vector3.Lerp(t1Euler, p1, currentPinchBlend);
-                t2Euler = Vector3.Lerp(t2Euler, p2, currentPinchBlend);
-                t3Euler = Vector3.Lerp(t3Euler, p3, currentPinchBlend);
+                float retractWeight = Mathf.Clamp(-curl, 0f, maxThumbRetractWeight);
+                ComputeThumbFlexRotations(0f, out Quaternion base0, out Quaternion base1, out Quaternion base2);
+                ComputeFlatThumbRotations(out Quaternion flat0, out Quaternion flat1, out Quaternion flat2);
+                q0 = Quaternion.Slerp(base0, flat0, retractWeight);
+                q1 = Quaternion.Slerp(base1, flat1, retractWeight);
+                q2 = Quaternion.Slerp(base2, flat2, retractWeight);
             }
-
-            if (fingerBones[0] != null) fingerBones[0].localRotation = restPose[0] * Quaternion.Euler(t1Euler);
-            if (fingerBones[1] != null) fingerBones[1].localRotation = restPose[1] * Quaternion.Euler(t2Euler);
-            if (fingerBones[2] != null) fingerBones[2].localRotation = restPose[2] * Quaternion.Euler(t3Euler);
+            return;
         }
-        else
+
+        // === FINGERS 1 to 4: Index, Middle, Ring, Pinky ===
+        // Respect calibrated outward extension limit (default 0 = Blender flat rest pose)
+        curl = Mathf.Clamp(curl, minFingerExtendCurl, 1f);
+        float posCurl = Mathf.Max(0f, curl);
+        for (int j = 0; j < 3; j++)
         {
-            // === FINGERS 1 to 4: Index, Middle, Ring, Pinky ===
-            // Anatomical flexion joint distribution:
-            // Joint 0 (MCP knuckle): ~65° at max curl (0.72)
-            // Joint 1 (PIP middle): ~90° at max curl (1.00)
-            // Joint 2 (DIP tip): ~55° at max curl (0.62)
-            for (int j = 0; j < 3; j++)
+            int boneIndex = baseIndex + j;
+            if (boneIndex >= fingerBones.Length) continue;
+
+            float jointPitchScale = j switch
             {
-                int boneIndex = fingerIndex * 3 + j;
-                if (boneIndex >= fingerBones.Length || fingerBones[boneIndex] == null) continue;
+                0 => 0.72f,
+                1 => 1.0f,
+                2 => 0.62f,
+                _ => 1.0f
+            };
 
-                float jointPitchScale = j switch
+            float pitch = maxCurlAngle * jointPitchScale * curl;
+            float yaw = 0f;
+            float roll = 0f;
+
+            // Convergence / adduction on knuckle (joint 0) only during inward flexion
+            if (j == 0 && fingerConvergence > 0.001f && posCurl > 0f)
+            {
+                float splayAngle = fingerIndex switch
                 {
-                    0 => 0.72f,
-                    1 => 1.0f,
-                    2 => 0.62f,
-                    _ => 1.0f
+                    1 => -3.5f,  // Index tilts slightly toward middle
+                    2 => 0f,     // Middle is center axis
+                    3 => 3.0f,   // Ring tilts toward middle
+                    4 => 7.5f,   // Pinky tilts toward middle
+                    _ => 0f
                 };
-
-                float pitch = maxCurlAngle * jointPitchScale * curl;
-                float yaw = 0f;
-                float roll = 0f;
-
-                // Convergence / adduction on knuckle (joint 0) so fingers cup naturally toward palm center
-                if (j == 0 && fingerConvergence > 0.001f)
-                {
-                    float splayAngle = fingerIndex switch
-                    {
-                        1 => -3.5f,  // Index tilts slightly toward middle
-                        2 => 0f,     // Middle is center axis
-                        3 => 3.0f,   // Ring tilts toward middle
-                        4 => 7.5f,   // Pinky tilts toward middle
-                        _ => 0f
-                    };
-                    roll = (isLeftHand ? splayAngle : -splayAngle) * curl * fingerConvergence;
-                }
-
-                // Straighten & aim boost for Point gesture on index finger
-                if (fingerIndex == 1 && currentPointBlend > 0.001f)
-                {
-                    if (j == 0)
-                    {
-                        pitch -= 5f * currentPointBlend;
-                        roll += (isLeftHand ? 3.5f : -3.5f) * currentPointBlend;
-                    }
-                }
-
-                // Precise tip guiding for Pinch on index finger
-                if (fingerIndex == 1 && currentPinchBlend > 0.001f)
-                {
-                    if (j == 0)
-                    {
-                        roll += (isLeftHand ? 5.5f : -5.5f) * currentPinchBlend;
-                    }
-                }
-
-                Quaternion rot = Quaternion.Euler(pitch, yaw, roll);
-                fingerBones[boneIndex].localRotation = restPose[boneIndex] * rot;
+                roll = (isLeftHand ? splayAngle : -splayAngle) * posCurl * fingerConvergence;
             }
+
+            // Straighten & aim boost for Point gesture on index finger
+            if (fingerIndex == 1 && currentPointBlend > 0.001f && j == 0)
+            {
+                pitch -= 5f * currentPointBlend;
+                roll += (isLeftHand ? 3.5f : -3.5f) * currentPointBlend;
+            }
+
+            // Precise tip guiding for Pinch on index finger
+            if (fingerIndex == 1 && currentPinchBlend > 0.001f && j == 0)
+            {
+                roll += (isLeftHand ? 5.5f : -5.5f) * currentPinchBlend;
+            }
+
+            Quaternion rot = restPose[boneIndex] * Quaternion.Euler(pitch, yaw, roll);
+            if (j == 0) q0 = rot;
+            else if (j == 1) q1 = rot;
+            else q2 = rot;
         }
+    }
+
+    void ComputeThumbFlexRotations(float curl, out Quaternion q0, out Quaternion q1, out Quaternion q2)
+    {
+        float t1Pitch = thumb1CurlPitch * curl;
+        float t1Yaw = (isLeftHand ? thumb1CurlYaw : -thumb1CurlYaw) * curl;
+        float t1Roll = (isLeftHand ? thumb1CurlRoll : -thumb1CurlRoll) * curl;
+        Vector3 t1Euler = new Vector3(t1Pitch, t1Yaw, t1Roll);
+
+        Vector3 t2Euler = new Vector3(thumb2CurlFlex * curl, 0f, 0f);
+        Vector3 t3Euler = new Vector3(thumb3CurlFlex * curl, 0f, 0f);
+
+        if (currentThumbsUpBlend > 0.001f)
+        {
+            Vector3 tu1 = new Vector3(
+                thumbsUpPitch,
+                isLeftHand ? thumbsUpYaw : -thumbsUpYaw,
+                isLeftHand ? thumbsUpRoll : -thumbsUpRoll
+            );
+            Vector3 tu2 = new Vector3(thumbsUpJoint2, 0f, 0f);
+            Vector3 tu3 = new Vector3(thumbsUpJoint3, 0f, 0f);
+
+            t1Euler = Vector3.Lerp(t1Euler, tu1, currentThumbsUpBlend);
+            t2Euler = Vector3.Lerp(t2Euler, tu2, currentThumbsUpBlend);
+            t3Euler = Vector3.Lerp(t3Euler, tu3, currentThumbsUpBlend);
+        }
+
+        if (currentPinchBlend > 0.001f)
+        {
+            Vector3 p1 = new Vector3(
+                -14f,
+                isLeftHand ? 50f : -50f,
+                isLeftHand ? -14f : 14f
+            );
+            Vector3 p2 = new Vector3(28f, 0f, 0f);
+            Vector3 p3 = new Vector3(24f, 0f, 0f);
+
+            t1Euler = Vector3.Lerp(t1Euler, p1, currentPinchBlend);
+            t2Euler = Vector3.Lerp(t2Euler, p2, currentPinchBlend);
+            t3Euler = Vector3.Lerp(t3Euler, p3, currentPinchBlend);
+        }
+
+        q0 = restPose[0] * Quaternion.Euler(t1Euler);
+        q1 = restPose[1] * Quaternion.Euler(t2Euler);
+        q2 = restPose[2] * Quaternion.Euler(t3Euler);
+    }
+
+    public void ComputeFlatThumbRotations(out Quaternion flat0, out Quaternion flat1, out Quaternion flat2)
+    {
+        float thumbZ = isLeftHand ? thumb1Spread : -thumb1Spread;
+        flat0 = restPose[0] * Quaternion.Euler(thumb1Pitch, 0f, thumbZ);
+        flat1 = restPose[1];
+        flat2 = restPose[2] * Quaternion.Euler(thumb3Pitch, 0f, 0f);
+    }
+
+    /// <summary>Apply smoothed curl to one finger (3 joints) with anatomical joint progression, thumb opposition, and palm convergence.</summary>
+    void ApplyFingerCurl(int fingerIndex, float curl)
+    {
+        if (fingerBones == null) return;
+        ComputeFingerRotations(fingerIndex, curl, out Quaternion q0, out Quaternion q1, out Quaternion q2);
+
+        int baseIndex = fingerIndex * 3;
+        if (baseIndex < fingerBones.Length && fingerBones[baseIndex] != null)
+            fingerBones[baseIndex].localRotation = q0;
+        if (baseIndex + 1 < fingerBones.Length && fingerBones[baseIndex + 1] != null)
+            fingerBones[baseIndex + 1].localRotation = q1;
+        if (baseIndex + 2 < fingerBones.Length && fingerBones[baseIndex + 2] != null)
+            fingerBones[baseIndex + 2].localRotation = q2;
     }
 
     /// <summary>Flatten and extend fingers against a wall surface to prevent clipping (matching Blender reference pose).</summary>
@@ -583,13 +711,9 @@ public class HandAnimator : MonoBehaviour
         // thumb3: X -0.1 rad (-5.7 deg)
         if (fingerBones.Length >= 3 && fingerBones[0] != null && fingerBones[1] != null && fingerBones[2] != null)
         {
-            float thumbZ = isLeftHand ? thumb1Spread : -thumb1Spread;
-            Quaternion flatThumb1 = restPose[0] * Quaternion.Euler(thumb1Pitch, 0f, thumbZ);
+            ComputeFlatThumbRotations(out Quaternion flatThumb1, out Quaternion flatThumb2, out Quaternion flatThumb3);
             fingerBones[0].localRotation = Quaternion.Slerp(fingerBones[0].localRotation, flatThumb1, weight);
-
-            fingerBones[1].localRotation = Quaternion.Slerp(fingerBones[1].localRotation, restPose[1], weight);
-
-            Quaternion flatThumb3 = restPose[2] * Quaternion.Euler(thumb3Pitch, 0f, 0f);
+            fingerBones[1].localRotation = Quaternion.Slerp(fingerBones[1].localRotation, flatThumb2, weight);
             fingerBones[2].localRotation = Quaternion.Slerp(fingerBones[2].localRotation, flatThumb3, weight);
         }
     }

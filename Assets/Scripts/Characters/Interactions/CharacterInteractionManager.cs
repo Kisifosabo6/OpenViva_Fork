@@ -18,6 +18,7 @@ namespace Viva.Characters.Interactions
         [SerializeField] private Animator animator;
         [SerializeField] private CharacterPhysicalReaction physicalReaction;
         [SerializeField] private DollInstance dollInstance;
+        [SerializeField] private CharacterVoiceController voiceController;
 
         [Header("Auto-Setup")]
         [Tooltip("Automatically add HeadpatInteraction if no HeadpatInteraction is present.")]
@@ -32,6 +33,7 @@ namespace Viva.Characters.Interactions
         public CharacterPhysicalReaction PhysicalReaction => physicalReaction;
         public DollInstance DollInstance => dollInstance;
         public DollModel DollModel => dollInstance != null ? dollInstance.CurrentModel : null;
+        public CharacterVoiceController VoiceController => voiceController;
         public CharacterInteraction ActiveInteraction { get; private set; }
 
         private void Awake()
@@ -40,6 +42,14 @@ namespace Viva.Characters.Interactions
             if (animator == null) animator = GetComponentInChildren<Animator>();
             if (physicalReaction == null) physicalReaction = GetComponent<CharacterPhysicalReaction>();
             if (dollInstance == null) dollInstance = GetComponent<DollInstance>() ?? GetComponentInChildren<DollInstance>();
+            if (voiceController == null) voiceController = GetComponent<CharacterVoiceController>() ?? gameObject.AddComponent<CharacterVoiceController>();
+
+            if (characterAI == null || !characterAI.isPreviewMode)
+            {
+                AudioSource source = characterAI != null ? characterAI.voiceSource : null;
+                string defaultSet = characterAI != null ? characterAI.voiceSetName : "shinobu";
+                voiceController.Initialize(source, animator, defaultSet);
+            }
 
             if (autoAddHeadpat && GetComponent<HeadpatInteraction>() == null)
             {

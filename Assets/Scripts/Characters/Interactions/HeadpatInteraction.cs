@@ -65,6 +65,16 @@ namespace Viva.Characters.Interactions
         private static readonly int HeadpatProperHash = Animator.StringToHash("HeadpatProper");
         private static readonly int HeadpatRoughnessHash = Animator.StringToHash("HeadpatRoughness");
 
+        [Header("Head Surface Collision & Gizmos")]
+        [Tooltip("Allow HandSurfaceCollision to collide palm and fingers with this head sphere even outside active headpatting")]
+        [SerializeField] private bool enableHeadSurfaceCollision = true;
+        [Tooltip("Additional local offset on headBone for the solid head collision sphere (tune visually with Gizmos)")]
+        [SerializeField] private Vector3 headCollisionLocalOffset = Vector3.zero;
+        [Tooltip("Override radius (meters) for head collision sphere (0 = match HeadSurfaceWorldRadius)")]
+        [SerializeField] private float headCollisionRadiusOverride = 0f;
+        [SerializeField] private bool drawHeadCollisionGizmo = true;
+        [SerializeField] private bool drawGizmoOnlyWhenSelected = false;
+
         [Header("Debug")]
         [SerializeField] private bool debugLogs = true;
 
@@ -105,6 +115,7 @@ namespace Viva.Characters.Interactions
         private bool hasRoughnessParam;
         private CharacterMoodStatus entryMoodStatus;
         private bool becameAngryDuringSession;
+        private bool hasPlayedHappyClimaxThisSession;
         private bool wantsMoreHeadpats;
         private float tooSlowDuration;
         private float angryIdleDuration;
@@ -140,6 +151,32 @@ namespace Viva.Characters.Interactions
         public float RoughnessToleranceRemaining => headpatRoughnessTolerance;
         public float HeadpatProperTotal => headpatProperTotal;
         public string ActiveAnimState => currentAnimState;
+        private static readonly System.Collections.Generic.List<HeadpatInteraction> instances =
+            new System.Collections.Generic.List<HeadpatInteraction>();
+        public static System.Collections.Generic.IReadOnlyList<HeadpatInteraction> Instances => instances;
+
+        public HandGrabSystem ActiveHand => activeHand;
+        public bool EnableHeadSurfaceCollision => enableHeadSurfaceCollision && InteractionEnabled;
+        public Vector3 HeadCenterWorld => headpatZoneCollider != null
+            ? headpatZoneCollider.transform.TransformPoint(headpatZoneCollider.center)
+            : (headBone != null ? headBone.position : Vector3.zero);
+        public float HeadSurfaceWorldRadius => headSurfaceWorldRadius > 0.001f ? headSurfaceWorldRadius : defaultSphereRadius;
+        public Vector3 HeadCollisionCenterWorld => headBone != null
+            ? HeadCenterWorld + headBone.TransformVector(headCollisionLocalOffset)
+            : HeadCenterWorld;
+        public float HeadCollisionWorldRadius => headCollisionRadiusOverride > 0.001f
+            ? headCollisionRadiusOverride
+            : HeadSurfaceWorldRadius;
+
+        private void OnEnable()
+        {
+            if (!instances.Contains(this)) instances.Add(this);
+        }
+
+        private void OnDisable()
+        {
+            instances.Remove(this);
+        }
 
         public CharacterMoodStatus GetMoodStatus(float score)
         {
@@ -368,6 +405,7 @@ namespace Viva.Characters.Interactions
             pendingLoopAnimState = null;
             entryMoodStatus = MoodStatus;
             becameAngryDuringSession = entryMoodStatus == CharacterMoodStatus.Angry;
+            hasPlayedHappyClimaxThisSession = false;
             tooSlowDuration = 0f;
             angryIdleDuration = 0f;
             neckStrainTimer = 0f;
@@ -409,6 +447,8 @@ namespace Viva.Characters.Interactions
             acceptHeadpatsAfterTime = Time.time + cooldownSeconds;
             headpatBlendTarget = 0f;
             headpatBlendDuration = blendOutDuration;
+            pendingLoopTransitionAt = -1f;
+            pendingLoopAnimState = null;
 
             if (activeHand != null)
             {
@@ -628,6 +668,9 @@ namespace Viva.Characters.Interactions
                 if (MoodStatus == CharacterMoodStatus.Angry && !becameAngryDuringSession && !isTired)
                 {
                     becameAngryDuringSession = true;
+                    hasPlayedHappyClimaxThisSession = false;
+                    pendingLoopTransitionAt = -1f;
+                    pendingLoopAnimState = null;
                     CrossFadeAnim3Layer("stand_headpat_angry_start", "stand_headpat_angry_start", "stand_headpat_angry_start", 0.35f);
                 }
 
@@ -664,6 +707,9 @@ namespace Viva.Characters.Interactions
                 if (MoodStatus == CharacterMoodStatus.Angry && !becameAngryDuringSession && !isTired)
                 {
                     becameAngryDuringSession = true;
+                    hasPlayedHappyClimaxThisSession = false;
+                    pendingLoopTransitionAt = -1f;
+                    pendingLoopAnimState = null;
                     CrossFadeAnim3Layer("stand_headpat_angry_start", "stand_headpat_angry_start", "stand_headpat_angry_start", 0.35f);
                 }
 
@@ -692,45 +738,66 @@ namespace Viva.Characters.Interactions
                 if (headpatProper >= 1.0f)
                 {
                     headpatProperTotal += dt;
-                    if (headpatProperTotal > 0.4f && Time.time - lastVoiceTime > 3.5f)
+                    // Fallback if no CharacterVoiceController is present; otherwise stand_headpat_happy_loop
+                    // fires HEADPAT_PROPER_SOUND at normalized times 0.05 and 0.45 (matching openviva021).
+                    if (headpatProperTotal > 0.4f && Time.time - lastVoiceTime > 3.5f &&
+                        Manager.CharacterAI != null && Manager.CharacterAI.VoiceController == null)
                     {
                         lastVoiceTime = Time.time;
-                        if (Manager.CharacterAI != null)
-                        {
-                            Manager.CharacterAI.PlayRandomVoice(Manager.CharacterAI.headpatClips);
-                        }
+                        Manager.CharacterAI.PlayRandomVoice(Manager.CharacterAI.headpatClips);
                     }
 
-                    if (!hasSucceededThisSession && headpatProperTotal > properSuccessSeconds)
+                    if (isTired)
                     {
-                        hasSucceededThisSession = true;
-                        CharacterMoodStatus mood = MoodStatus;
-                        if (isTired)
+                        if (!hasSucceededThisSession && headpatProperTotal > properSuccessSeconds)
                         {
+                            hasSucceededThisSession = true;
                             // Tired stays in stand_tired_headpat_idle_loop -> stand_tired_headpat_proper_loop via HeadpatProper
                             CrossFadeAnim3Layer("stand_tired_headpat_idle_loop", "stand_tired_headpat_idle_loop", "stand_tired_headpat_idle_loop", 0.35f);
+                            if (Manager.CharacterAI != null)
+                            {
+                                Manager.CharacterAI.TriggerHappySmile(4.0f);
+                            }
                         }
-                        else if (mood == CharacterMoodStatus.Angry || becameAngryDuringSession)
+                    }
+                    else
+                    {
+                        CharacterMoodStatus mood = MoodStatus;
+
+                        // Transition out of Angry -> Neutral/idle once mood actually recovers past angryThreshold
+                        if (becameAngryDuringSession && mood != CharacterMoodStatus.Angry)
                         {
                             becameAngryDuringSession = false;
+                            hasSucceededThisSession = true;
                             CrossFadeAnim3Layer("stand_headpat_climax_to_happy", "stand_headpat_climax_to_happy", "stand_headpat_climax_to_happy", 0.35f);
                             pendingLoopAnimState = "stand_headpat_happy_loop";
                             pendingLoopTransitionAt = Time.time + 1.1f;
                         }
-                        else if (mood == CharacterMoodStatus.Happy)
+                        // Climax from happiness once mood reaches Happy and proper petting has lasted long enough
+                        else if (!hasPlayedHappyClimaxThisSession && mood == CharacterMoodStatus.Happy &&
+                                 headpatProperTotal > properSuccessSeconds && pendingLoopTransitionAt < 0f)
                         {
+                            hasPlayedHappyClimaxThisSession = true;
+                            hasSucceededThisSession = true;
                             CrossFadeAnim3Layer("stand_headpat_satisfaction", "stand_headpat_satisfaction", "stand_headpat_satisfaction", 0.35f);
                             pendingLoopAnimState = "stand_headpat_happy_loop";
                             pendingLoopTransitionAt = Time.time + 1.2f;
-                        }
-                        else
-                        {
-                            CrossFadeAnim3Layer("stand_headpat_happy_loop", "stand_headpat_happy_loop", "stand_headpat_happy_loop", 0.35f);
-                        }
 
-                        if (Manager.CharacterAI != null)
+                            if (Manager.CharacterAI != null)
+                            {
+                                Manager.CharacterAI.TriggerHappySmile(4.0f);
+                            }
+                        }
+                        else if (!hasSucceededThisSession && mood == CharacterMoodStatus.Neutral &&
+                                 headpatProperTotal > properSuccessSeconds)
                         {
-                            Manager.CharacterAI.TriggerHappySmile(4.0f);
+                            hasSucceededThisSession = true;
+                            CrossFadeAnim3Layer("stand_headpat_happy_loop", "stand_headpat_happy_loop", "stand_headpat_happy_loop", 0.35f);
+
+                            if (Manager.CharacterAI != null)
+                            {
+                                Manager.CharacterAI.TriggerHappySmile(4.0f);
+                            }
                         }
                     }
                 }
@@ -995,6 +1062,91 @@ namespace Viva.Characters.Interactions
             if (isValid && Manager.Animator != null)
             {
                 Manager.Animator.SetFloat(hash, value);
+            }
+        }
+
+        private bool TryGetHeadPreviewGeometry(
+            out Vector3 collisionCenter, out float collisionRadius,
+            out Vector3 zoneCenter, out float triggerRadius)
+        {
+            collisionCenter = Vector3.zero;
+            collisionRadius = defaultSphereRadius;
+            zoneCenter = Vector3.zero;
+            triggerRadius = defaultSphereRadius + triggerRadiusPadding;
+
+            Transform hb = headBone;
+            if (hb == null)
+            {
+                var mgr = Manager != null ? Manager : GetComponentInParent<CharacterInteractionManager>();
+                if (mgr != null && mgr.Animator != null && mgr.Animator.isHuman)
+                    hb = mgr.Animator.GetBoneTransform(HumanBodyBones.Head);
+                if (hb == null)
+                {
+                    var ai = GetComponentInParent<CharacterAI>();
+                    if (ai != null) hb = ai.headBone;
+                }
+            }
+            if (hb == null) return false;
+
+            if (headpatZoneCollider != null)
+            {
+                zoneCenter = headpatZoneCollider.transform.TransformPoint(headpatZoneCollider.center);
+                float baseR = HeadSurfaceWorldRadius;
+                collisionCenter = zoneCenter + hb.TransformVector(headCollisionLocalOffset);
+                collisionRadius = headCollisionRadiusOverride > 0.001f ? headCollisionRadiusOverride : baseR;
+                triggerRadius = baseR + triggerRadiusPadding;
+                return true;
+            }
+
+            float s = Mathf.Max(0.0001f, Mathf.Abs(hb.lossyScale.x));
+            zoneCenter = hb.TransformPoint(defaultLocalCenter / s);
+            collisionCenter = zoneCenter + hb.TransformVector(headCollisionLocalOffset);
+            collisionRadius = headCollisionRadiusOverride > 0.001f ? headCollisionRadiusOverride : defaultSphereRadius;
+            triggerRadius = defaultSphereRadius + triggerRadiusPadding;
+            return true;
+        }
+
+        private void OnDrawGizmos()
+        {
+            if (!drawHeadCollisionGizmo || drawGizmoOnlyWhenSelected) return;
+            DrawHeadGizmos(selected: false);
+        }
+
+        private void OnDrawGizmosSelected()
+        {
+            if (!drawHeadCollisionGizmo) return;
+            DrawHeadGizmos(selected: true);
+        }
+
+        private void DrawHeadGizmos(bool selected)
+        {
+            if (!TryGetHeadPreviewGeometry(out Vector3 colCenter, out float colRadius, out Vector3 zoneCenter, out float trigRadius))
+                return;
+
+            Color baseCol = IsActive
+                ? new Color(0.25f, 1f, 0.45f, 1f)
+                : (selected ? new Color(0.15f, 0.9f, 1f, 1f) : new Color(0.15f, 0.9f, 1f, 0.45f));
+
+            Gizmos.color = baseCol;
+            Gizmos.DrawWireSphere(colCenter, colRadius);
+
+            Color fillCol = baseCol;
+            fillCol.a = selected ? 0.12f : 0.04f;
+            Gizmos.color = fillCol;
+            Gizmos.DrawSphere(colCenter, colRadius);
+
+            if (selected)
+            {
+                // Center crosshair for precise offset alignment
+                Gizmos.color = Color.yellow;
+                float cross = 0.02f;
+                Gizmos.DrawLine(colCenter - Vector3.right * cross, colCenter + Vector3.right * cross);
+                Gizmos.DrawLine(colCenter - Vector3.up * cross, colCenter + Vector3.up * cross);
+                Gizmos.DrawLine(colCenter - Vector3.forward * cross, colCenter + Vector3.forward * cross);
+
+                // Outer headpat trigger shell
+                Gizmos.color = new Color(1f, 0.35f, 0.85f, 0.45f);
+                Gizmos.DrawWireSphere(zoneCenter, trigRadius);
             }
         }
     }

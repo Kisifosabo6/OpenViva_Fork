@@ -33,6 +33,7 @@ public class CharacterVoiceOverlay : MonoBehaviour
     {
         public GameObject root;
         public CharacterAI ai;
+        public Viva.Characters.CharacterVoiceController voiceController;
         public AudioSource audioSource;
         public string displayName;
     }
@@ -232,10 +233,15 @@ public class CharacterVoiceOverlay : MonoBehaviour
                 ? ai.voiceSource
                 : root.GetComponentInChildren<AudioSource>(true);
 
+            Viva.Characters.CharacterVoiceController vc = ai != null && ai.VoiceController != null
+                ? ai.VoiceController
+                : (root.GetComponent<Viva.Characters.CharacterVoiceController>() ?? root.GetComponentInChildren<Viva.Characters.CharacterVoiceController>(true));
+
             _characterTargets.Add(new TargetEntry
             {
                 root = root,
                 ai = ai,
+                voiceController = vc,
                 audioSource = source,
                 displayName = $"[{tag}] {baseName}"
             });
@@ -301,9 +307,17 @@ public class CharacterVoiceOverlay : MonoBehaviour
         _selectedTarget = entry;
 
         int id = entry.root != null ? entry.root.GetInstanceID() : 0;
+        string existingSet = entry.ai != null && !string.IsNullOrEmpty(entry.ai.voiceSetName)
+            ? entry.ai.voiceSetName
+            : (entry.voiceController != null ? entry.voiceController.ActiveVoiceSet : null);
+
         if (_characterVoiceSetMap.TryGetValue(id, out string rememberedSet) && FindVoiceSet(rememberedSet) != null)
         {
             SetActiveVoiceSet(rememberedSet);
+        }
+        else if (!string.IsNullOrEmpty(existingSet) && FindVoiceSet(existingSet) != null)
+        {
+            SetActiveVoiceSet(existingSet);
         }
         else if (_voiceSets.Count > 0)
         {
@@ -470,6 +484,23 @@ public class CharacterVoiceOverlay : MonoBehaviour
         if (_selectedTarget != null && _selectedTarget.root != null)
         {
             _characterVoiceSetMap[_selectedTarget.root.GetInstanceID()] = set.name;
+        }
+        if (_selectedTarget != null)
+        {
+            if (_selectedTarget.ai != null)
+            {
+                _selectedTarget.ai.SetVoiceSet(set.name);
+            }
+            else if (_selectedTarget.voiceController != null)
+            {
+                _selectedTarget.voiceController.SetVoiceSet(set.name);
+            }
+            else if (_selectedTarget.root != null)
+            {
+                var vc = _selectedTarget.root.AddComponent<Viva.Characters.CharacterVoiceController>();
+                vc.Initialize(_selectedTarget.audioSource, _selectedTarget.root.GetComponentInChildren<Animator>(true), set.name);
+                _selectedTarget.voiceController = vc;
+            }
         }
         SyncVoiceList(set.name, force: true);
     }

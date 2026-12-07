@@ -24651,7 +24651,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 22400762, guid: 67117722a812a2e46ab8cb8eafbf5f5e, type: 3}
       propertyPath: m_AnchoredPosition.y
-      value: 0.000019073486
+      value: -0.000019073486
       objectReference: {fileID: 0}
     - target: {fileID: 22426080, guid: 67117722a812a2e46ab8cb8eafbf5f5e, type: 3}
       propertyPath: m_AnchorMax.x
@@ -32517,6 +32517,8 @@ MonoBehaviour:
   isLeftHand: 0
   gripPoint: {fileID: 5212206181741442622}
   visualGripPoint: {fileID: 5212206181741442622}
+  visualWristBone: {fileID: 0}
+  handAnimator: {fileID: 0}
   handCollider: {fileID: 532019052}
   positionForce: 64
   rotationForce: 128
@@ -89579,6 +89581,8 @@ MonoBehaviour:
   isLeftHand: 0
   gripPoint: {fileID: 1553164552}
   visualGripPoint: {fileID: 0}
+  visualWristBone: {fileID: 0}
+  handAnimator: {fileID: 0}
   handCollider: {fileID: 1426389101}
   positionForce: 64
   rotationForce: 128
@@ -117963,6 +117967,8 @@ MonoBehaviour:
   isLeftHand: 1
   gripPoint: {fileID: 1245232409}
   visualGripPoint: {fileID: 0}
+  visualWristBone: {fileID: 0}
+  handAnimator: {fileID: 0}
   handCollider: {fileID: 1879039497}
   positionForce: 64
   rotationForce: 128
@@ -133124,6 +133130,8 @@ MonoBehaviour:
   isLeftHand: 1
   gripPoint: {fileID: 9171835377696477506}
   visualGripPoint: {fileID: 9171835377696477506}
+  visualWristBone: {fileID: 0}
+  handAnimator: {fileID: 0}
   handCollider: {fileID: 2134904900}
   positionForce: 64
   rotationForce: 128
@@ -229990,7 +229998,7 @@ PrefabInstance:
     - target: {fileID: 2812459097750479314, guid: 481ee4d8c0bb4c9459cd85503cba58fc, type: 3}
       propertyPath: _handsPhysicsController
       value: 
-      objectReference: {fileID: 2051289107049604076}
+      objectReference: {fileID: 0}
     - target: {fileID: 2945301748398981816, guid: 481ee4d8c0bb4c9459cd85503cba58fc, type: 3}
       propertyPath: m_InteractionManager
       value: 
@@ -230682,9 +230690,6 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 8599856285092294741, guid: 481ee4d8c0bb4c9459cd85503cba58fc, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1553164554}
-    - targetCorrespondingSourceObject: {fileID: 4964967090178886402, guid: 481ee4d8c0bb4c9459cd85503cba58fc, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 2051289107049604076}
     - targetCorrespondingSourceObject: {fileID: 4964967090178886402, guid: 481ee4d8c0bb4c9459cd85503cba58fc, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2051289107049604083}
@@ -298179,18 +298184,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 4881797468025746737, guid: 481ee4d8c0bb4c9459cd85503cba58fc, type: 3}
   m_PrefabInstance: {fileID: 1202480449291559300}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &2051289107049604076
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2051289107049604074}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c2040f51a1d4bd446a838ab53d163b65, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PlayerHandsPhysicsController
 --- !u!114 &2051289107049604081
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -855717,6 +855710,7 @@ MonoBehaviour:
   clothingIconSelectedSprite: {fileID: 0}
   clothingIconNotSelectedSprite: {fileID: 0}
   clothingCardBackground: {fileID: 0}
+  keepCanvasVisibleWhenClosed: 1
   useProximityOpen: 0
   approachRadius: 0.85
   exitResetRadius: 1.35
