@@ -19,6 +19,11 @@ public class PauseMenu : MonoBehaviour
     [SerializeField] private Vector3 leftPageLocalOffset = Vector3.zero;
     [SerializeField] private Vector3 leftPageLocalEuler = new(180f, 90f, 90f);
 
+    [Header("VR Orientation")]
+    [SerializeField] private Vector3 vrBookRotationOffset = new(30f, 180f, 0f);
+    [SerializeField] private Vector3 vrBookPositionOffset = new(0f, -1.05f, 0f);
+    [SerializeField] private float vrBookScale = 1f;
+
     [Header("Legacy Handle Orientation")]
     [SerializeField] private Vector3 rotationOffset = new(45f, 180f, 0f);
     [SerializeField] private Vector3 desktopPositionOffset = new(0f, -0.85f, 0f);
@@ -166,6 +171,10 @@ public class PauseMenu : MonoBehaviour
             _player.Controls.Viva.Pause.performed += OnPausePerformed;
             _player.Controls.Viva.ChangeInputType.performed += OnChangeInputTypePerformed;
         }
+        else
+        {
+            Debug.LogWarning("[PauseMenu] Could not bind Pause input: Player or Player.Controls is null.");
+        }
     }
 
     private void OnDestroy()
@@ -184,6 +193,7 @@ public class PauseMenu : MonoBehaviour
     {
         if (!Globals.allowMenuOpen)
         {
+            Debug.Log("[PauseMenu] TogglePauseMenu ignored because Globals.allowMenuOpen is false.");
             return;
         }
 
@@ -285,6 +295,13 @@ public class PauseMenu : MonoBehaviour
                 raycaster.ignoreReversedGraphics = false;
                 raycaster.blockingObjects = GraphicRaycaster.BlockingObjects.None;
             }
+            foreach (var tracked in go.GetComponentsInChildren<UnityEngine.XR.Interaction.Toolkit.UI.TrackedDeviceGraphicRaycaster>(true))
+            {
+                tracked.enabled = true;
+                tracked.ignoreReversedGraphics = false;
+                tracked.checkFor2DOcclusion = false;
+                tracked.checkFor3DOcclusion = false;
+            }
         }
 
         ApplyToCanvases(gameObject);
@@ -307,7 +324,7 @@ public class PauseMenu : MonoBehaviour
 
     private void Update()
     {
-        if (Globals.isMenuOpen && Globals.isDesktopMode)
+        if (Globals.isMenuOpen)
         {
             EnsureInputModuleActive();
             if (LeftPage != null && LeftPage.activeSelf)
@@ -468,12 +485,24 @@ public class PauseMenu : MonoBehaviour
             if (menuHandleVR != null)
             {
                 menuHandleVR.transform.GetPositionAndRotation(out targetPosition, out targetRotation);
+                targetRotation *= Quaternion.Euler(vrBookRotationOffset);
+                targetPosition += targetRotation * vrBookPositionOffset;
             }
             else
             {
-                transform.GetPositionAndRotation(out targetPosition, out targetRotation);
+                Camera cam = GetActiveEventCamera();
+                if (cam != null)
+                {
+                    targetPosition = cam.transform.TransformPoint(new Vector3(0f, -0.16f, 1f)) + cam.transform.TransformDirection(vrBookPositionOffset);
+                    targetRotation = cam.transform.rotation * Quaternion.Euler(vrBookRotationOffset);
+                }
+                else
+                {
+                    transform.GetPositionAndRotation(out targetPosition, out targetRotation);
+                }
             }
-            transform.localScale = Vector3.one;
+            transform.localScale = Vector3.one * vrBookScale;
+            Debug.Log($"[PauseMenu] VR orient: handle={(menuHandleVR != null ? menuHandleVR.name : "null")} offset={vrBookPositionOffset} rotOffset={vrBookRotationOffset} scale={vrBookScale} targetPos={targetPosition}");
         }
 
         transform.SetPositionAndRotation(targetPosition, targetRotation);
@@ -797,6 +826,12 @@ public class PauseMenu : MonoBehaviour
                     if (vrCC != null) vrCC.enabled = true;
                 }
             }
+        }
+
+        if (Globals.isMenuOpen)
+        {
+            OrientPauseMenuToPlayer();
+            ConfigurePageEventCameras();
         }
 
         _isSwitchingControlScheme = false;

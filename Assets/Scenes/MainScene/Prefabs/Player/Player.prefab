@@ -6620,7 +6620,7 @@ MonoBehaviour:
   m_AimTargetObject: {fileID: 8550936403034909615}
   m_RaycastMask:
     serializedVersion: 2
-    m_Bits: 2147483681
+    m_Bits: 2147483809
   m_RaycastTriggerInteraction: 1
   m_RaycastSnapVolumeInteraction: 1
   m_RaycastUIDocumentTriggerInteraction: 1
@@ -6897,8 +6897,8 @@ Camera:
     y: 0
     width: 1
     height: 1
-  near clip plane: 0.1
-  far clip plane: 200
+  near clip plane: 0.01
+  far clip plane: 1000
   field of view: 67.7
   orthographic: 0
   orthographic size: 5
@@ -7025,8 +7025,8 @@ Camera:
     y: 0
     width: 1
     height: 1
-  near clip plane: 0.1
-  far clip plane: 200
+  near clip plane: 0.01
+  far clip plane: 1000
   field of view: 67.7
   orthographic: 0
   orthographic size: 5
@@ -9306,7 +9306,7 @@ MonoBehaviour:
   m_AimTargetObject: {fileID: 102599547705867601}
   m_RaycastMask:
     serializedVersion: 2
-    m_Bits: 2147483681
+    m_Bits: 2147483809
   m_RaycastTriggerInteraction: 1
   m_RaycastSnapVolumeInteraction: 1
   m_RaycastUIDocumentTriggerInteraction: 1
@@ -12624,7 +12624,8 @@ MonoBehaviour:
   m_RequiresDepthTextureOption: 2
   m_RequiresOpaqueTextureOption: 2
   m_CameraType: 0
-  m_Cameras: []
+  m_Cameras:
+  - {fileID: 2627577204751218458}
   m_RendererIndex: -1
   m_VolumeLayerMask:
     serializedVersion: 2

@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
+using UnityEngine.XR.Interaction.Toolkit.Interactors.Casters;
 using UnityEngine.XR.Interaction.Toolkit.Interactors.Visuals;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion.Climbing;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion.Teleportation;
@@ -170,6 +171,24 @@ public class VRLaserController : MonoBehaviour
             {
                 visual.noValidHitProperties.smoothlyCurveLine = false;
                 visual.noValidHitProperties.lineBendRatio = 0f;
+            }
+        }
+
+        // Render the laser LineRenderer on the NoPost layer so NoPostCamVR draws it
+        // after opaque NoPost objects (like the pause book) rather than behind them.
+        int noPostLayer = LayerMask.NameToLayer("NoPost");
+        if (noPostLayer >= 0)
+        {
+            foreach (var lr in interactor.GetComponentsInChildren<LineRenderer>(true))
+            {
+                lr.gameObject.layer = noPostLayer;
+            }
+
+            // Ensure CurveInteractionCaster includes NoPost in its raycastMask so
+            // TrackedDeviceGraphicRaycaster does not skip NoPost UI elements (e.g. LeftPage).
+            foreach (var caster in interactor.GetComponentsInChildren<CurveInteractionCaster>(true))
+            {
+                caster.raycastMask |= (1 << noPostLayer);
             }
         }
     }
