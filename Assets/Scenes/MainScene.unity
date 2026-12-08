@@ -855759,9 +855759,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8ce4ad827113482479eb4c25e9c14320, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Viva.Dolls.Stegosaurus
-  clothingPackingMask: {fileID: 0}
-  clothingCardBorderAlpha: {fileID: 0}
-  clothingCardBorderGrey: {fileID: 0}
+  clothingPackingMask: {fileID: 2800000, guid: 6d75e499fce4a4f16bb3abc7e9dbb8fc, type: 3}
+  clothingCardBorderAlpha: {fileID: 2800000, guid: 9190471f86bb64a949f55a7f2f70d7c3, type: 3}
+  clothingCardBorderGrey: {fileID: 2800000, guid: d5452cae2749c4c858fbb5b19a9a7871, type: 3}
   dollPackingMask: {fileID: 0}
   dollCardBorderAlpha: {fileID: 0}
   dollCardBorderGrey: {fileID: 0}
@@ -935918,9 +935918,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8ce4ad827113482479eb4c25e9c14320, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Viva.Dolls.Stegosaurus
-  clothingPackingMask: {fileID: 0}
-  clothingCardBorderAlpha: {fileID: 0}
-  clothingCardBorderGrey: {fileID: 0}
+  clothingPackingMask: {fileID: 2800000, guid: 6d75e499fce4a4f16bb3abc7e9dbb8fc, type: 3}
+  clothingCardBorderAlpha: {fileID: 2800000, guid: 9190471f86bb64a949f55a7f2f70d7c3, type: 3}
+  clothingCardBorderGrey: {fileID: 2800000, guid: d5452cae2749c4c858fbb5b19a9a7871, type: 3}
   dollPackingMask: {fileID: 2800000, guid: b0d68b7ee5b957345bbdb23974327a98, type: 3}
   dollCardBorderAlpha: {fileID: 2800000, guid: 1cadb1fb90f6a8e4bb670e7e62123ed2, type: 3}
   dollCardBorderGrey: {fileID: 2800000, guid: 1d8f054db85432f4c9f428e2664ff03d, type: 3}

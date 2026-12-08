@@ -40,8 +40,22 @@ namespace Viva.Characters.Interactions
         [SerializeField] private float triggerRadiusPadding = 0.04f;
         [Tooltip("Minimum local Y on headBone required to begin a headpat")]
         [SerializeField] private float minEntryLocalY = 0.02f;
-        [Tooltip("Extra distance beyond head surface before releasing the headpat")]
-        [SerializeField] private float releaseDistanceMargin = 0.45f;
+        [Tooltip("Extra distance beyond head surface before releasing the headpat (fallback when HandSurfaceCollision is unavailable)")]
+        [SerializeField] private float releaseDistanceMargin = 0.06f;
+        [Tooltip("Surface contact margin (meters) used with HandSurfaceCollision to detect when the hand leaves the head hitbox")]
+        [SerializeField] private float headContactReleaseMargin = 0.035f;
+        [Tooltip("Forward tilt (degrees) of the headpat region and deadzone center toward the front of the head")]
+        [Range(0f, 60f)]
+        [SerializeField] private float headpatRegionForwardAngleDeg = 30f;
+        [Tooltip("Distance (meters) beyond the head surface within which KB hand magnetism gently pulls onto the surface")]
+        [SerializeField] private float kbMagnetismMargin = 0.045f;
+        [Tooltip("Distance (meters) beyond the head surface before KB headpatting releases (absorbs character head nods/leans)")]
+        [SerializeField] private float kbReleaseMargin = 0.18f;
+        [Tooltip("Vertical lift (meters) above the head sphere surface that cleanly exits KB headpatting")]
+        [SerializeField] private float kbLiftReleaseHeight = 0.085f;
+        [Tooltip("How strongly (0..1) a KB hand hovering within kbMagnetismMargin is gently pulled onto the head surface")]
+        [Range(0f, 1f)]
+        [SerializeField] private float kbMagnetismStrength = 0.35f;
 
         [Header("Blend & Force Tuning")]
         [SerializeField] private float blendInDuration = 0.8f;
@@ -55,12 +69,15 @@ namespace Viva.Characters.Interactions
         [SerializeField] private bool enableReceiveIK = true;
         [Tooltip("Seconds over which the hand position is averaged so the head gently gravitates toward the hand instead of bobbing")]
         [SerializeField] private float headTrackSmoothingSeconds = 2.0f;
+        [Tooltip("Angular radius (degrees) around the top of the head where the hand is considered 'close enough' without tilting the head")]
+        [Range(0f, 60f)]
+        [SerializeField] private float headTrackDeadzoneAngleDeg = 45f;
         [Tooltip("Horizontal hand offset from headBone (meters) that counts as over-bending the neck")]
         [SerializeField] private float neckStrainThreshold = 0.18f;
         [Tooltip("Seconds of over-bending the neck before brushing the hand away")]
         [SerializeField] private float neckStrainToleranceSeconds = 0.9f;
-        [Tooltip("Seconds of lateral overshoot past releaseDistanceMargin before exiting")]
-        [SerializeField] private float lateralExitToleranceSeconds = 0.25f;
+        [Tooltip("Seconds of lateral overshoot past head contact before exiting")]
+        [SerializeField] private float lateralExitToleranceSeconds = 0.10f;
 
         private static readonly int HeadpatProperHash = Animator.StringToHash("HeadpatProper");
         private static readonly int HeadpatRoughnessHash = Animator.StringToHash("HeadpatRoughness");
@@ -73,7 +90,7 @@ namespace Viva.Characters.Interactions
         [Tooltip("Override radius (meters) for head collision sphere (0 = match HeadSurfaceWorldRadius)")]
         [SerializeField] private float headCollisionRadiusOverride = 0f;
         [SerializeField] private bool drawHeadCollisionGizmo = true;
-        [SerializeField] private bool drawGizmoOnlyWhenSelected = false;
+        [SerializeField] private bool drawGizmoOnlyWhenSelected = true;
 
         [Header("Debug")]
         [SerializeField] private bool debugLogs = true;
@@ -83,6 +100,7 @@ namespace Viva.Characters.Interactions
         private Transform headBone;
         private Transform neckBone;
         private Transform chestBone;
+        private UnityEngine.AI.NavMeshAgent cachedNavAgent;
         private readonly System.Collections.Generic.List<Collider> ignoredCharacterColliders =
             new System.Collections.Generic.List<Collider>();
         private readonly System.Collections.Generic.List<Collider> ignoredHandColliders =
@@ -90,6 +108,7 @@ namespace Viva.Characters.Interactions
 
         // Active hand state
         private HandGrabSystem activeHand;
+        private HandSurfaceCollision activeHandSurfaceCollision;
         private float headpatBlend;
         private float headpatBlendTarget;
         private float headpatBlendDuration = 0.8f;
@@ -164,6 +183,9 @@ namespace Viva.Characters.Interactions
         public Vector3 HeadCollisionCenterWorld => headBone != null
             ? HeadCenterWorld + headBone.TransformVector(headCollisionLocalOffset)
             : HeadCenterWorld;
+        private Vector3 HeadpatRegionAxisWorld => headBone != null
+            ? Vector3.RotateTowards(headBone.up, headBone.forward, headpatRegionForwardAngleDeg * Mathf.Deg2Rad, 0f)
+            : Vector3.up;
         public float HeadCollisionWorldRadius => headCollisionRadiusOverride > 0.001f
             ? headCollisionRadiusOverride
             : HeadSurfaceWorldRadius;
@@ -192,6 +214,7 @@ namespace Viva.Characters.Interactions
         public override void Initialize(CharacterInteractionManager manager)
         {
             base.Initialize(manager);
+            cachedNavAgent = manager != null ? manager.GetComponent<UnityEngine.AI.NavMeshAgent>() : null;
             CacheBonesAndAnimatorParams();
             EnsureHeadpatZoneCollider();
         }
@@ -375,6 +398,8 @@ namespace Viva.Characters.Interactions
         private void BeginHeadpat(HandGrabSystem hand)
         {
             activeHand = hand;
+            activeHandSurfaceCollision = hand.GetComponentInChildren<HandSurfaceCollision>(true)
+                                         ?? hand.GetComponentInParent<HandSurfaceCollision>();
             activeHand.IsInCharacterInteraction = true;
             SetCharacterCollisionIgnored(activeHand.handCollider, true);
 
@@ -461,6 +486,7 @@ namespace Viva.Characters.Interactions
                     activeHand.handAnimator.ClearGesture();
                 }
                 activeHand = null;
+                activeHandSurfaceCollision = null;
             }
 
             if (debugLogs)
@@ -498,7 +524,8 @@ namespace Viva.Characters.Interactions
             }
             else if (MoodStatus == CharacterMoodStatus.Neutral)
             {
-                bodyIdle = "stand_wait_annoyed_loop";
+                bool isCharacterMoving = cachedNavAgent != null && cachedNavAgent.enabled && cachedNavAgent.velocity.sqrMagnitude > 0.04f;
+                bodyIdle = isCharacterMoving ? "stand_happy_loop" : "stand_wait_annoyed_loop";
                 faceIdle = "stand_wait_annoyed_loop";
             }
             else
@@ -548,7 +575,8 @@ namespace Viva.Characters.Interactions
 
             if (!IsActive || activeHand == null)
             {
-                if (pendingReturnToLocomotionAt > 0f && Time.time >= pendingReturnToLocomotionAt)
+                bool isCharacterMoving = cachedNavAgent != null && cachedNavAgent.enabled && cachedNavAgent.velocity.sqrMagnitude > 0.04f;
+                if (pendingReturnToLocomotionAt > 0f && (Time.time >= pendingReturnToLocomotionAt || isCharacterMoving))
                 {
                     pendingReturnToLocomotionAt = -1f;
                     ReturnCharacterToIdle();
@@ -881,7 +909,22 @@ namespace Viva.Characters.Interactions
             float currentHeadDistance = Vector3.Distance(sourceTargetBone.position, headCenter);
             float verticalOffset = Vector3.Dot(sourceTargetBone.position - headCenter, Manager.transform.up);
 
-            if (currentHeadDistance > headWorldRadius + releaseDistanceMargin && headpatBlend >= 0.99f)
+            bool isKbHand = DesktopHandDriver.Instance != null &&
+                            DesktopHandDriver.Instance.isActiveAndEnabled &&
+                            (activeHand == DesktopHandDriver.Instance.leftHandGrab ||
+                             activeHand == DesktopHandDriver.Instance.rightHandGrab);
+
+            float activeContactMargin = isKbHand ? Mathf.Max(headContactReleaseMargin, kbReleaseMargin) : headContactReleaseMargin;
+            float activeFallbackMargin = isKbHand ? Mathf.Max(releaseDistanceMargin, kbReleaseMargin) : releaseDistanceMargin;
+
+            bool hasSurfaceCollision = activeHandSurfaceCollision != null && activeHandSurfaceCollision.IsInitialized;
+            bool isTouchingHead = hasSurfaceCollision
+                ? activeHandSurfaceCollision.IsTouchingHead(this, activeContactMargin)
+                : (currentHeadDistance <= headWorldRadius + activeFallbackMargin);
+
+            bool liftedAboveKb = isKbHand && verticalOffset > headWorldRadius + kbLiftReleaseHeight;
+
+            if ((!isTouchingHead || liftedAboveKb) && (Time.time - headpatStartTime >= 0.12f || headpatBlend >= 0.99f))
             {
                 // Exiting from above is clean and immediate; lateral exit has a brief tolerance window
                 if (verticalOffset > headWorldRadius * 0.5f)
@@ -891,7 +934,8 @@ namespace Viva.Characters.Interactions
                 }
 
                 lateralExitTimer += Time.deltaTime;
-                if (lateralExitTimer >= lateralExitToleranceSeconds)
+                float exitTolerance = isKbHand ? Mathf.Max(lateralExitToleranceSeconds, 0.16f) : lateralExitToleranceSeconds;
+                if (lateralExitTimer >= exitTolerance)
                 {
                     StopHeadpat(GetEarlyInterruptState(), 0.25f);
                     return;
@@ -909,30 +953,37 @@ namespace Viva.Characters.Interactions
                 return;
             }
 
-            // Only push the hand outward if it penetrates inside the head sphere (avoids "gluing" the hand to the surface)
-            if (currentHeadDistance >= headWorldRadius)
+            Vector3 headToSource = sourceTargetBone.position - headCenter;
+            if (headToSource.sqrMagnitude < 0.0001f) headToSource = HeadpatRegionAxisWorld;
+            headToSource.Normalize();
+
+            Vector3 regionAxis = HeadpatRegionAxisWorld;
+            float upDot = Vector3.Dot(headToSource, regionAxis);
+
+            bool isPenetrating = currentHeadDistance < headWorldRadius;
+            bool shouldMagnetizeKb = isKbHand && !isPenetrating && upDot >= 0.25f &&
+                                     currentHeadDistance <= headWorldRadius + kbMagnetismMargin;
+
+            // Only push the hand outward if it penetrates inside the head sphere (or pull gently in KB magnetism mode)
+            if (!isPenetrating && !shouldMagnetizeKb)
             {
                 return;
             }
 
-            Vector3 headToSource = sourceTargetBone.position - headCenter;
-            if (headToSource.sqrMagnitude < 0.0001f) headToSource = Manager.transform.up;
-            headToSource.Normalize();
-
-            // Clamp projection strictly to the upper hemisphere so the hand never clips through the underside
-            float upDot = Vector3.Dot(headToSource, headBone.up);
-            if (upDot < 0.25f)
+            // Clamp penetrating projection strictly to the upper/front headpat hemisphere so the hand never clips through the underside
+            if (isPenetrating && upDot < 0.25f)
             {
-                Vector3 horiz = Vector3.ProjectOnPlane(headToSource, headBone.up);
+                Vector3 horiz = Vector3.ProjectOnPlane(headToSource, regionAxis);
                 if (horiz.sqrMagnitude < 0.0001f) horiz = Manager.transform.forward;
-                headToSource = (horiz.normalized * 0.9682f + headBone.up * 0.25f).normalized;
+                headToSource = (horiz.normalized * 0.9682f + regionAxis * 0.25f).normalized;
             }
 
             // Keep the player's natural hand orientation from DesktopHandDriver / VR without flipping
             Vector3 targetBonePos = headCenter + headToSource * headWorldRadius;
             Vector3 targetWristPos = sourceWrist.position + (targetBonePos - sourceTargetBone.position);
 
-            sourceWrist.position = Vector3.LerpUnclamped(sourceWrist.position, targetWristPos, headpatBlend);
+            float pullWeight = isPenetrating ? headpatBlend : (headpatBlend * kbMagnetismStrength);
+            sourceWrist.position = Vector3.LerpUnclamped(sourceWrist.position, targetWristPos, pullWeight);
         }
 
         private void ApplyReceiveHeadpatIK()
@@ -942,13 +993,32 @@ namespace Viva.Characters.Interactions
             smoothedIkHandPos = Vector3.Lerp(smoothedIkHandPos, rawTargetPos, alpha);
 
             Vector3 targetPos = smoothedIkHandPos;
-            Vector3 localTargetPos = headBone.InverseTransformPoint(targetPos) * headpatBlend;
+            Vector3 rawLocalTargetPos = headBone.InverseTransformPoint(targetPos) * headpatBlend;
 
-            if (localTargetPos.y < -1.0f)
+            if (rawLocalTargetPos.y < -1.0f)
             {
                 StopHeadpat(GetEarlyInterruptState(), 0.25f);
                 return;
             }
+
+            Vector3 headCenter = HeadCenterWorld;
+            Vector3 toHandFromCenter = targetPos - headCenter;
+            float distFromCenter = toHandFromCenter.magnitude;
+            if (distFromCenter < 0.0001f) return;
+
+            Vector3 regionAxis = HeadpatRegionAxisWorld;
+            Vector3 dirFromCenter = toHandFromCenter / distFromCenter;
+            float angleDeg = Vector3.Angle(regionAxis, dirFromCenter);
+            float excessDeg = Mathf.Max(0f, angleDeg - headTrackDeadzoneAngleDeg);
+            if (excessDeg <= 0.001f)
+            {
+                // Hand is within the admissible cone at the headpat region — no extra head/neck tilt needed
+                return;
+            }
+
+            Vector3 effectiveDir = Vector3.RotateTowards(regionAxis, dirFromCenter, excessDeg * Mathf.Deg2Rad, 0f);
+            Vector3 effectiveTargetPos = headCenter + effectiveDir * distFromCenter;
+            Vector3 localTargetPos = headBone.InverseTransformPoint(effectiveTargetPos) * headpatBlend;
 
             float spineBlend = headpatBlend * (0.1f + headpatRoughness * 0.3f);
             float neckBlend = headpatBlend * (0.5f + headpatRoughness * 0.5f);
@@ -976,17 +1046,12 @@ namespace Viva.Characters.Interactions
                 );
             }
 
-            Vector3 dirToHand = targetPos - headBone.position;
-            if (dirToHand.sqrMagnitude > 0.0001f)
-            {
-                Vector3 upRef = chestBone != null ? chestBone.right : Vector3.up;
-                Quaternion lookRot = Quaternion.LookRotation(dirToHand.normalized, upRef) * Quaternion.Euler(0f, 90f, 90f);
-                headBone.rotation = Quaternion.RotateTowards(
-                    headBone.rotation,
-                    Quaternion.LerpUnclamped(headBone.rotation, lookRot, neckBlend),
-                    50f
-                );
-            }
+            Quaternion targetHeadRot = Quaternion.FromToRotation(regionAxis, effectiveDir) * headBone.rotation;
+            headBone.rotation = Quaternion.RotateTowards(
+                headBone.rotation,
+                Quaternion.LerpUnclamped(headBone.rotation, targetHeadRot, neckBlend),
+                50f
+            );
         }
 
         private void SetCharacterCollisionIgnored(Collider primaryHandCollider, bool ignore)

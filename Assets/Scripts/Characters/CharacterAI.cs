@@ -102,6 +102,10 @@ public class CharacterAI : MonoBehaviour
     private static readonly int SyncLocomotionHappyHash = Animator.StringToHash("sync_locomotion_happy");
     private static readonly int SyncLocomotionAngryHash = Animator.StringToHash("sync_locomotion_angry");
     private static readonly int HeadpatProperHash = Animator.StringToHash("HeadpatProper");
+    private static readonly int StandHappyLoopHash = Animator.StringToHash("stand_happy_loop");
+    private static readonly int StandAngryLoopHash = Animator.StringToHash("stand_angry_loop");
+    private static readonly int StandTiredIdleHash = Animator.StringToHash("stand_tired_idle");
+    private static readonly int StandWaitAnnoyedLoopHash = Animator.StringToHash("stand_wait_annoyed_loop");
 
     // Valid parameter cache to prevent missing parameter errors
     private readonly HashSet<int> validAnimatorParameters = new HashSet<int>();
@@ -112,6 +116,8 @@ public class CharacterAI : MonoBehaviour
     private float currentForwardSpeed = 0f;
     private float currentSidewaysSpeed = 0f;
     private float locomotionCyclePhase = 0f;
+    private bool switchedFromAnnoyedIdle = false;
+    private Viva.Characters.Interactions.HeadpatInteraction cachedHeadpat;
     private Vector3 lastPosition = Vector3.zero;
     private Vector3 smoothedVelocity = Vector3.zero;
     private Quaternion lastHeadRot = Quaternion.identity;
@@ -694,8 +700,13 @@ public class CharacterAI : MonoBehaviour
                 targetForwardSpeed = Mathf.Max(targetForwardSpeed, 0.7f);
             }
 
-            // Determine speed parameter for outer blend tree (1 = walk, 3 = run)
-            if (currentState == CompanionState.Running || currentSpeed > walkSpeed * 1.15f)
+            // Determine speed parameter for outer blend tree (1 = walk, 3 = run; or 1..2 for stand_tired_idle)
+            int currentLayer0Hash = animator.GetCurrentAnimatorStateInfo(0).shortNameHash;
+            if (currentLayer0Hash == StandTiredIdleHash)
+            {
+                targetSpeed = Mathf.Clamp(1f + currentSpeed / walkSpeed, 1f, 2f);
+            }
+            else if (currentState == CompanionState.Running || currentSpeed > walkSpeed * 1.15f)
             {
                 targetSpeed = Mathf.Lerp(1f, 3f, Mathf.InverseLerp(walkSpeed, runSpeed, currentSpeed));
             }
@@ -720,6 +731,49 @@ public class CharacterAI : MonoBehaviour
 
         // Backward compatibility for existing VelocityX blend trees (only if parameter exists)
         SetAnimatorFloat(VelocityXHash, isMoving ? 1f : 0f);
+
+        if (cachedHeadpat == null)
+        {
+            cachedHeadpat = GetComponent<Viva.Characters.Interactions.HeadpatInteraction>();
+        }
+
+        bool isHeadpatActive = cachedHeadpat != null && cachedHeadpat.IsActive;
+        if (!isHeadpatActive && !animator.IsInTransition(0))
+        {
+            int stateHash = animator.GetCurrentAnimatorStateInfo(0).shortNameHash;
+            if (isMoving)
+            {
+                if (stateHash != StandHappyLoopHash && stateHash != StandAngryLoopHash && stateHash != StandTiredIdleHash)
+                {
+                    if (stateHash == StandWaitAnnoyedLoopHash)
+                    {
+                        switchedFromAnnoyedIdle = true;
+                    }
+
+                    string moveState = "stand_happy_loop";
+                    if (cachedHeadpat != null)
+                    {
+                        if (cachedHeadpat.IsTired) moveState = "stand_tired_idle";
+                        else if (cachedHeadpat.MoodStatus == Viva.Characters.Interactions.HeadpatInteraction.CharacterMoodStatus.Angry) moveState = "stand_angry_loop";
+                    }
+
+                    animator.CrossFadeInFixedTime(moveState, 0.2f, 0);
+                    if (animator.layerCount > 1)
+                    {
+                        animator.CrossFadeInFixedTime(moveState, 0.2f, 1);
+                    }
+                }
+            }
+            else if (switchedFromAnnoyedIdle)
+            {
+                switchedFromAnnoyedIdle = false;
+                animator.CrossFadeInFixedTime("stand_wait_annoyed_loop", 0.25f, 0);
+                if (animator.layerCount > 1)
+                {
+                    animator.CrossFadeInFixedTime("stand_wait_annoyed_loop", 0.25f, 1);
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -1082,9 +1136,11 @@ public class CharacterAI : MonoBehaviour
             }
             else if (headpat.MoodStatus == Viva.Characters.Interactions.HeadpatInteraction.CharacterMoodStatus.Neutral)
             {
-                legsState = "stand_wait_annoyed_loop";
-                torsoState = "stand_wait_annoyed_loop";
+                bool movingNow = smoothedVelocity.sqrMagnitude > 0.01f || (agent != null && agent.enabled && agent.velocity.sqrMagnitude > 0.01f);
+                legsState = movingNow ? "stand_happy_loop" : "stand_wait_annoyed_loop";
+                torsoState = movingNow ? "stand_happy_loop" : "stand_wait_annoyed_loop";
                 faceState = "stand_wait_annoyed_loop";
+                switchedFromAnnoyedIdle = movingNow;
             }
         }
 

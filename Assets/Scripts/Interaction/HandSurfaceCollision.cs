@@ -30,6 +30,15 @@ public class HandSurfaceCollision : MonoBehaviour
     public float fingerProbeRadius = 0.0085f;
     public float thumbProbeRadius = 0.010f;
 
+    [Header("Head Cupping Magnetism (VR & KB)")]
+    [Tooltip("Curl open fingers inward to gently cup a head sphere when fingertips are within this distance (meters) of the head surface")]
+    public bool enableHeadFingerMagnetism = true;
+    [Tooltip("Maximum distance (meters) from fingertip to head surface where finger-cupping magnetism engages")]
+    public float headFingerMagnetismDistance = 0.045f;
+    [Tooltip("Maximum inward curl weight (0..1) applied by head-cupping magnetism so fingers cup naturally without clenching")]
+    [Range(0f, 1f)]
+    public float headFingerMagnetismMaxCurl = 0.55f;
+
     [Header("Contact Angle Behavior")]
     [Tooltip("Dot(palmOutNormal, hitNormal) below this latches outward flattening (negative = palm faces surface)")]
     [Range(-0.85f, 0.1f)]
@@ -93,6 +102,49 @@ public class HandSurfaceCollision : MonoBehaviour
     public bool IsInitialized => initialized;
     public Vector3 LocalPalmNormal => localPalmNormal;
     public Vector3 LocalPalmForward => localPalmRot * Vector3.forward;
+
+    /// <summary>
+    /// Returns true if the hand's palm, knuckles, or any finger is currently touching
+    /// (or within <paramref name="extraMargin"/> meters of) the given character's head collision sphere.
+    /// </summary>
+    public bool IsTouchingHead(HeadpatInteraction head, float extraMargin = 0.035f)
+    {
+        if (!initialized || wristBone == null || head == null) return false;
+
+        Vector3 hc = head.HeadCollisionCenterWorld;
+        float hr = head.HeadCollisionWorldRadius + extraMargin;
+
+        float palmProbeR = Mathf.Clamp(palmThicknessWorld * 0.5f, 0.010f, 0.022f);
+        Vector3 palmWorld = wristBone.TransformPoint(localPalmCenter);
+        float palmLimit = hr + palmProbeR;
+        if ((palmWorld - hc).sqrMagnitude <= palmLimit * palmLimit) return true;
+
+        float knuckleProbeR = Mathf.Clamp(palmThicknessWorld * 0.45f, 0.009f, 0.020f);
+        Vector3 knuckleWorld = wristBone.TransformPoint(localKnuckleCenter);
+        float knuckleLimit = hr + knuckleProbeR;
+        if ((knuckleWorld - hc).sqrMagnitude <= knuckleLimit * knuckleLimit) return true;
+
+        Transform[] bones = handAnimator != null ? handAnimator.fingerBones : null;
+        if (bones == null || bones.Length < 15) return false;
+
+        for (int f = 0; f < 5; f++)
+        {
+            float probeR = (f == 0) ? thumbProbeRadius : fingerProbeRadius;
+            float fingerLimitSq = (hr + probeR) * (hr + probeR);
+
+            Transform mid = bones[f * 3 + 1];
+            if (mid != null && (mid.position - hc).sqrMagnitude <= fingerLimitSq) return true;
+
+            Transform distal = bones[f * 3 + 2];
+            if (distal != null)
+            {
+                Vector3 tipPos = distal.TransformPoint(localTipOffsets[f]);
+                if ((tipPos - hc).sqrMagnitude <= fingerLimitSq) return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Measures wrist, knuckles, palm normal, and fingertip reach from the real rig bones,
@@ -385,7 +437,16 @@ public class HandSurfaceCollision : MonoBehaviour
                     {
                         latchedModes[f] = FingerContactMode.None;
                     }
-                    RecordDebugProbes(f, p1, p2, pTip, false);
+
+                    bool magnetized = false;
+                    if (enableHeadFingerMagnetism && (nearbyHeadCount > 0 || activeHeadpat != null) &&
+                        TrySolveHeadCuppingMagnetism(f, baseCurl, pTip, radius, palmWorld, knucklePos, palmOutNormal, activeHeadpat, steps, out float cupCurl))
+                    {
+                        targetCurl = cupCurl;
+                        magnetized = true;
+                    }
+
+                    RecordDebugProbes(f, p1, p2, pTip, magnetized);
                 }
                 else
                 {
@@ -566,6 +627,97 @@ public class HandSurfaceCollision : MonoBehaviour
         }
 
         return bestPen < basePen - 0.0008f;
+    }
+
+    private bool TrySolveHeadCuppingMagnetism(
+        int fingerIndex, float baseCurl, Vector3 baseTipWorld, float radius,
+        Vector3 palmWorld, Vector3 knucklePos, Vector3 palmOutNormal,
+        HeadpatInteraction activeHeadpat, int steps, out float cupCurl)
+    {
+        cupCurl = baseCurl;
+        HeadpatInteraction closestHead = null;
+        float bestGap = float.MaxValue;
+
+        for (int h = 0; h < nearbyHeadCount; h++)
+        {
+            HeadpatInteraction hp = nearbyHeads[h];
+            if (hp == null) continue;
+            float gap = Vector3.Distance(baseTipWorld, hp.HeadCollisionCenterWorld) - (hp.HeadCollisionWorldRadius + radius);
+            if (gap < bestGap)
+            {
+                bestGap = gap;
+                closestHead = hp;
+            }
+        }
+
+        if (activeHeadpat != null)
+        {
+            float gap = Vector3.Distance(baseTipWorld, activeHeadpat.HeadCollisionCenterWorld) - (activeHeadpat.HeadCollisionWorldRadius + radius);
+            if (gap < bestGap)
+            {
+                bestGap = gap;
+                closestHead = activeHeadpat;
+            }
+        }
+
+        if (closestHead == null || bestGap <= 0.001f || bestGap > headFingerMagnetismDistance)
+        {
+            return false;
+        }
+
+        Vector3 hc = closestHead.HeadCollisionCenterWorld;
+        float combinedR = closestHead.HeadCollisionWorldRadius + radius;
+
+        // Only cup when the palm is oriented toward the head (not back-of-hand)
+        Vector3 toHead = hc - palmWorld;
+        if (toHead.sqrMagnitude > 1e-6f && Vector3.Dot(palmOutNormal, toHead.normalized) < 0.1f)
+        {
+            return false;
+        }
+
+        float inwardLimit = fingerIndex == 0 ? handAnimator.maxThumbCollisionCurl : handAnimator.maxFingerCollisionCurl;
+        float maxCurl = Mathf.Min(inwardLimit, Mathf.Max(baseCurl, headFingerMagnetismMaxCurl));
+        if (maxCurl <= baseCurl + 0.005f)
+        {
+            return false;
+        }
+
+        float prevCurl = baseCurl;
+        float bestCurl = baseCurl;
+        float minGap = bestGap;
+
+        for (int s = 1; s <= steps; s++)
+        {
+            float cand = Mathf.Lerp(baseCurl, maxCurl, (float)s / steps);
+            handAnimator.ComputeFingerRotations(fingerIndex, cand, out Quaternion cq0, out Quaternion cq1, out Quaternion cq2);
+            if (!EvaluateFingerBonePositions(fingerIndex, cq0, cq1, cq2, localTipOffsets[fingerIndex], out Vector3 cp1, out Vector3 cp2, out Vector3 cpTip))
+            {
+                break;
+            }
+
+            float pen = MeasureOpenFingerPenetration(
+                fingerIndex, cp1, cp2, cpTip, radius, palmWorld, knucklePos, palmOutNormal, activeHeadpat, out _);
+            if (pen > 0.0005f)
+            {
+                bestCurl = s == 1 ? Mathf.Lerp(prevCurl, cand, 0.4f) : prevCurl;
+                break;
+            }
+
+            float gap = Vector3.Distance(cpTip, hc) - combinedR;
+            if (gap < minGap)
+            {
+                minGap = gap;
+                bestCurl = cand;
+            }
+            prevCurl = cand;
+        }
+
+        if (bestCurl > baseCurl + 0.005f)
+        {
+            cupCurl = bestCurl;
+            return true;
+        }
+        return false;
     }
 
     /// <summary>

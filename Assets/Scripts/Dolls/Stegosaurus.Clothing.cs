@@ -86,9 +86,36 @@ namespace Viva.Dolls
         [SerializeField] public Texture2D clothingCardBorderAlpha;
         [SerializeField] public Texture2D clothingCardBorderGrey;
 
-        private Texture2D ResolveClothingPackingMask() => clothingPackingMask != null ? clothingPackingMask : skinPackingMask;
-        private Texture2D ResolveClothingBorderAlpha() => clothingCardBorderAlpha != null ? clothingCardBorderAlpha : skinCardBorderAlpha;
-        private Texture2D ResolveClothingBorderGrey() => clothingCardBorderGrey != null ? clothingCardBorderGrey : skinCardBorderGrey;
+        private Texture2D ResolveClothingPackingMask()
+        {
+            if (clothingPackingMask != null) return clothingPackingMask;
+#if UNITY_EDITOR
+            clothingPackingMask = UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/CardData/clothingPackingMask.psd");
+            if (clothingPackingMask != null) return clothingPackingMask;
+#endif
+            Debug.LogWarning("[Stegosaurus] clothingPackingMask is unassigned; falling back to skinPackingMask (clothing cards may decode with artifacts).");
+            return skinPackingMask;
+        }
+
+        private Texture2D ResolveClothingBorderAlpha()
+        {
+            if (clothingCardBorderAlpha != null) return clothingCardBorderAlpha;
+#if UNITY_EDITOR
+            clothingCardBorderAlpha = UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/CardData/clothingCardBorderAlpha.psd");
+            if (clothingCardBorderAlpha != null) return clothingCardBorderAlpha;
+#endif
+            return skinCardBorderAlpha;
+        }
+
+        private Texture2D ResolveClothingBorderGrey()
+        {
+            if (clothingCardBorderGrey != null) return clothingCardBorderGrey;
+#if UNITY_EDITOR
+            clothingCardBorderGrey = UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/CardData/clothingCardBorderGrey.psd");
+            if (clothingCardBorderGrey != null) return clothingCardBorderGrey;
+#endif
+            return skinCardBorderGrey;
+        }
 
         public IEnumerator ExecuteUnpackClothingCard(UnpackClothingTextureRequest request)
         {
