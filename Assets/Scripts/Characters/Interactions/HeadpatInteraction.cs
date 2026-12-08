@@ -1,4 +1,7 @@
 using UnityEngine;
+#if MAGICACLOTH2
+using MagicaCloth2;
+#endif
 
 namespace Viva.Characters.Interactions
 {
@@ -46,7 +49,7 @@ namespace Viva.Characters.Interactions
         [SerializeField] private float headContactReleaseMargin = 0.035f;
         [Tooltip("Forward tilt (degrees) of the headpat region and deadzone center toward the front of the head")]
         [Range(0f, 60f)]
-        [SerializeField] private float headpatRegionForwardAngleDeg = 30f;
+        [SerializeField] private float headpatRegionForwardAngleDeg = 20f;
         [Tooltip("Distance (meters) beyond the head surface within which KB hand magnetism gently pulls onto the surface")]
         [SerializeField] private float kbMagnetismMargin = 0.045f;
         [Tooltip("Distance (meters) beyond the head surface before KB headpatting releases (absorbs character head nods/leans)")]
@@ -313,6 +316,11 @@ namespace Viva.Characters.Interactions
                 localCenter = headBone.InverseTransformPoint(worldPos);
                 worldRadius = sphere.w;
             }
+            else if (TryGetMagicaHeadSphere(out Vector3 magicaLocalCenter, out float magicaWorldRadius))
+            {
+                localCenter = magicaLocalCenter;
+                worldRadius = magicaWorldRadius;
+            }
             else
             {
                 // Convert default local center to scale-safe local space if headBone is scaled
@@ -336,6 +344,40 @@ namespace Viva.Characters.Interactions
                 zone = zoneObj.AddComponent<CharacterInteractionZone>();
             }
             zone.Configure(ZoneId, Manager);
+        }
+
+        private bool TryGetMagicaHeadSphere(out Vector3 localCenter, out float worldRadius)
+        {
+            localCenter = Vector3.zero;
+            worldRadius = 0f;
+#if MAGICACLOTH2
+            if (headBone == null) return false;
+
+            MagicaSphereCollider[] spheres = headBone.GetComponentsInChildren<MagicaSphereCollider>(true);
+            MagicaSphereCollider bestSphere = null;
+            float bestRadius = 0.001f;
+
+            for (int i = 0; i < spheres.Length; i++)
+            {
+                MagicaSphereCollider s = spheres[i];
+                if (s == null) continue;
+                float r = s.GetSize().x * Mathf.Abs(s.GetScale());
+                if (r > bestRadius)
+                {
+                    bestRadius = r;
+                    bestSphere = s;
+                }
+            }
+
+            if (bestSphere != null)
+            {
+                Vector3 worldPos = bestSphere.transform.TransformPoint(bestSphere.center);
+                localCenter = headBone.InverseTransformPoint(worldPos);
+                worldRadius = bestRadius;
+                return true;
+            }
+#endif
+            return false;
         }
 
         public override bool TryTrigger(object context = null)
