@@ -49,7 +49,7 @@ namespace Viva.Characters.Interactions
         [SerializeField] private float headContactReleaseMargin = 0.035f;
         [Tooltip("Forward tilt (degrees) of the headpat region and deadzone center toward the front of the head")]
         [Range(0f, 60f)]
-        [SerializeField] private float headpatRegionForwardAngleDeg = 20f;
+        [SerializeField] private float headpatRegionForwardAngleDeg = 40f;
         [Tooltip("Distance (meters) beyond the head surface within which KB hand magnetism gently pulls onto the surface")]
         [SerializeField] private float kbMagnetismMargin = 0.045f;
         [Tooltip("Distance (meters) beyond the head surface before KB headpatting releases (absorbs character head nods/leans)")]
@@ -186,9 +186,14 @@ namespace Viva.Characters.Interactions
         public Vector3 HeadCollisionCenterWorld => headBone != null
             ? HeadCenterWorld + headBone.TransformVector(headCollisionLocalOffset)
             : HeadCenterWorld;
-        private Vector3 HeadpatRegionAxisWorld => headBone != null
-            ? Vector3.RotateTowards(headBone.up, headBone.forward, headpatRegionForwardAngleDeg * Mathf.Deg2Rad, 0f)
-            : Vector3.up;
+        private Vector3 HeadpatRegionAxisWorld => GetHeadpatRegionAxis(headBone);
+
+        private Vector3 GetHeadpatRegionAxis(Transform hb)
+        {
+            return hb != null
+                ? Vector3.RotateTowards(hb.up, hb.forward, headpatRegionForwardAngleDeg * Mathf.Deg2Rad, 0f).normalized
+                : Vector3.up;
+        }
         public float HeadCollisionWorldRadius => headCollisionRadiusOverride > 0.001f
             ? headCollisionRadiusOverride
             : HeadSurfaceWorldRadius;
@@ -1173,9 +1178,11 @@ namespace Viva.Characters.Interactions
         }
 
         private bool TryGetHeadPreviewGeometry(
+            out Transform resolvedHeadBone,
             out Vector3 collisionCenter, out float collisionRadius,
             out Vector3 zoneCenter, out float triggerRadius)
         {
+            resolvedHeadBone = null;
             collisionCenter = Vector3.zero;
             collisionRadius = defaultSphereRadius;
             zoneCenter = Vector3.zero;
@@ -1194,6 +1201,7 @@ namespace Viva.Characters.Interactions
                 }
             }
             if (hb == null) return false;
+            resolvedHeadBone = hb;
 
             if (headpatZoneCollider != null)
             {
@@ -1227,7 +1235,7 @@ namespace Viva.Characters.Interactions
 
         private void DrawHeadGizmos(bool selected)
         {
-            if (!TryGetHeadPreviewGeometry(out Vector3 colCenter, out float colRadius, out Vector3 zoneCenter, out float trigRadius))
+            if (!TryGetHeadPreviewGeometry(out Transform hb, out Vector3 colCenter, out float colRadius, out Vector3 zoneCenter, out float trigRadius))
                 return;
 
             Color baseCol = IsActive
@@ -1242,8 +1250,52 @@ namespace Viva.Characters.Interactions
             Gizmos.color = fillCol;
             Gizmos.DrawSphere(colCenter, colRadius);
 
+            // Draw the 20° forward headpat axis and 45° admissible cone cap on the sphere
+            Vector3 regionAxis = GetHeadpatRegionAxis(hb);
+            float coneAlpha = selected ? 0.95f : 0.45f;
+
             if (selected)
             {
+                // Reference headBone.up ray so the forward tilt angle is easy to verify
+                Gizmos.color = new Color(1f, 1f, 1f, 0.45f);
+                Gizmos.DrawLine(colCenter, colCenter + hb.up * colRadius);
+            }
+
+            // 20° forward headpat region center axis
+            Gizmos.color = new Color(1f, 0.65f, 0.1f, coneAlpha);
+            Gizmos.DrawLine(colCenter, colCenter + regionAxis * colRadius);
+
+            // 45° cone cap ring on the head collision sphere
+            float coneRad = Mathf.Clamp(headTrackDeadzoneAngleDeg, 0f, 89.9f) * Mathf.Deg2Rad;
+            Vector3 capCenter = colCenter + regionAxis * (colRadius * Mathf.Cos(coneRad));
+            float capRadius = colRadius * Mathf.Sin(coneRad);
+
+            Vector3 tangentA = Vector3.Cross(regionAxis, hb.right);
+            if (tangentA.sqrMagnitude < 0.0001f) tangentA = Vector3.Cross(regionAxis, Vector3.right);
+            tangentA.Normalize();
+            Vector3 tangentB = Vector3.Cross(regionAxis, tangentA).normalized;
+
+            Gizmos.color = new Color(0.3f, 1f, 0.35f, coneAlpha);
+            const int segments = 24;
+            Vector3 prevPoint = capCenter + tangentA * capRadius;
+            for (int i = 1; i <= segments; i++)
+            {
+                float angle = (i / (float)segments) * Mathf.PI * 2f;
+                Vector3 nextPoint = capCenter + (tangentA * Mathf.Cos(angle) + tangentB * Mathf.Sin(angle)) * capRadius;
+                Gizmos.DrawLine(prevPoint, nextPoint);
+                prevPoint = nextPoint;
+            }
+
+            if (selected)
+            {
+                // 4 cone boundary rays from sphere center to the cap perimeter
+                for (int i = 0; i < 4; i++)
+                {
+                    float angle = i * (Mathf.PI * 0.5f);
+                    Vector3 rimPoint = capCenter + (tangentA * Mathf.Cos(angle) + tangentB * Mathf.Sin(angle)) * capRadius;
+                    Gizmos.DrawLine(colCenter, rimPoint);
+                }
+
                 // Center crosshair for precise offset alignment
                 Gizmos.color = Color.yellow;
                 float cross = 0.02f;

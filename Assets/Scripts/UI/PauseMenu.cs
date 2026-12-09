@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 using UnityEngine.XR;
 using UnityEngine.XR.Management;
@@ -661,9 +662,6 @@ public class PauseMenu : MonoBehaviour
         }
 
         manager.StartSubsystems();
-#pragma warning disable CS0618
-        XRSettings.enabled = true;
-#pragma warning restore CS0618
 
         var player = _player != null ? _player : FindFirstObjectByType<Player>();
         Vector3 desktopCamPos = Vector3.zero;
@@ -710,14 +708,14 @@ public class PauseMenu : MonoBehaviour
                 {
                     kbCam.enabled = false;
                     kbCam.tag = "Untagged";
-                    kbCam.stereoTargetEye = StereoTargetEyeMask.None;
+                    SetCameraXRRendering(kbCam, false);
                 }
 
                 if (vrCam != null)
                 {
                     vrCam.enabled = true;
                     vrCam.tag = "MainCamera";
-                    vrCam.stereoTargetEye = StereoTargetEyeMask.Both;
+                    SetCameraXRRendering(vrCam, true);
                 }
 
                 var kbCC = kb.GetComponent<CharacterController>();
@@ -881,7 +879,7 @@ public class PauseMenu : MonoBehaviour
                 {
                     vrCam.enabled = false;
                     vrCam.tag = "Untagged";
-                    vrCam.stereoTargetEye = StereoTargetEyeMask.None;
+                    SetCameraXRRendering(vrCam, false);
                 }
 
                 var kbCam = kb.GetComponentInChildren<Camera>(true);
@@ -889,7 +887,7 @@ public class PauseMenu : MonoBehaviour
                 {
                     kbCam.enabled = true;
                     kbCam.tag = "MainCamera";
-                    kbCam.stereoTargetEye = StereoTargetEyeMask.None;
+                    SetCameraXRRendering(kbCam, false);
                 }
 
                 var kbCC = kb.GetComponent<CharacterController>();
@@ -967,14 +965,16 @@ public class PauseMenu : MonoBehaviour
         _isSwitchingControlScheme = false;
     }
 
+    private static void SetCameraXRRendering(Camera cam, bool allowXR)
+    {
+        if (cam != null && cam.TryGetComponent<UniversalAdditionalCameraData>(out var camData))
+        {
+            camData.allowXRRendering = allowXR;
+        }
+    }
+
     public static void EnsureXRDisabled()
     {
-#pragma warning disable CS0618
-        if (XRSettings.enabled)
-        {
-            XRSettings.enabled = false;
-        }
-#pragma warning restore CS0618
         var manager = XRGeneralSettings.Instance != null ? XRGeneralSettings.Instance.Manager : null;
         if (manager != null && manager.isInitializationComplete)
         {
