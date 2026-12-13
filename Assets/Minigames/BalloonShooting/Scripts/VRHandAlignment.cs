@@ -3,8 +3,9 @@ using UnityEngine;
 namespace Viva.Minigames.BalloonShooting
 {
     /// <summary>
-    /// Applies VR-only local alignment offsets directly to LeftWrist and RightWrist
-    /// after TrackedPoseDriver updates, so wrist and hand bones rotate together without stretching.
+    /// Applies VR-only local alignment offsets and adaptive micro-jitter smoothing
+    /// directly to LeftWrist and RightWrist after TrackedPoseDriver updates,
+    /// so wrist, hand mesh, and held items move together without wobble.
     /// </summary>
     [DefaultExecutionOrder(30000)]
     public class VRHandAlignment : MonoBehaviour
@@ -23,12 +24,25 @@ namespace Viva.Minigames.BalloonShooting
         [SerializeField] private Vector3 leftPositionOffset = Vector3.zero;
         [SerializeField] private Vector3 rightPositionOffset = Vector3.zero;
 
-        private Quaternion _lastAppliedLeftRot;
-        private Quaternion _lastAppliedRightRot;
-        private Vector3 _lastAppliedLeftPos;
-        private Vector3 _lastAppliedRightPos;
-        private bool _hasAppliedLeft;
-        private bool _hasAppliedRight;
+        [Header("Adaptive Jitter Smoothing")]
+        [SerializeField] private bool enableSmoothing = true;
+        [SerializeField] private float steadyPositionLerp = 14f;
+        [SerializeField] private float steadyRotationLerp = 16f;
+        [SerializeField] private float fastMoveThreshold = 0.04f;
+
+        private struct WristFilterState
+        {
+            public bool initialized;
+            public Vector3 lastRawPos;
+            public Quaternion lastRawRot;
+            public Vector3 smoothedPos;
+            public Quaternion smoothedRot;
+            public Vector3 lastAppliedPos;
+            public Quaternion lastAppliedRot;
+        }
+
+        private WristFilterState _leftState;
+        private WristFilterState _rightState;
 
         private void OnEnable()
         {
@@ -54,8 +68,8 @@ namespace Viva.Minigames.BalloonShooting
                 if (leftWrist != null && !leftWrist.gameObject.activeSelf) leftWrist.gameObject.SetActive(true);
                 if (rightWrist != null && !rightWrist.gameObject.activeSelf) rightWrist.gameObject.SetActive(true);
 
-                _hasAppliedLeft = false;
-                _hasAppliedRight = false;
+                _leftState.initialized = false;
+                _rightState.initialized = false;
                 return;
             }
 
@@ -63,44 +77,63 @@ namespace Viva.Minigames.BalloonShooting
                 leftWrist,
                 Quaternion.Euler(leftBaseEuler) * Quaternion.Euler(leftFineEuler),
                 leftPositionOffset,
-                ref _lastAppliedLeftRot,
-                ref _lastAppliedLeftPos,
-                ref _hasAppliedLeft);
+                ref _leftState);
 
             ApplyToWrist(
                 rightWrist,
                 Quaternion.Euler(rightBaseEuler) * Quaternion.Euler(rightFineEuler),
                 rightPositionOffset,
-                ref _lastAppliedRightRot,
-                ref _lastAppliedRightPos,
-                ref _hasAppliedRight);
+                ref _rightState);
         }
 
-        private static void ApplyToWrist(
+        private void ApplyToWrist(
             Transform wrist,
             Quaternion rotOffset,
             Vector3 posOffset,
-            ref Quaternion lastAppliedRot,
-            ref Vector3 lastAppliedPos,
-            ref bool hasApplied)
+            ref WristFilterState state)
         {
             if (wrist == null) return;
 
-            // Only apply when TrackedPoseDriver has written a fresh pose (prevents double-applying)
-            if (!hasApplied || wrist.localRotation != lastAppliedRot)
+            bool tpdWroteNewPose = !state.initialized ||
+                                   wrist.localRotation != state.lastAppliedRot ||
+                                   wrist.localPosition != state.lastAppliedPos;
+
+            if (tpdWroteNewPose)
             {
-                Quaternion controllerRot = wrist.localRotation;
-                wrist.localRotation = controllerRot * rotOffset;
-                lastAppliedRot = wrist.localRotation;
+                Vector3 rawPos = wrist.localPosition;
+                Quaternion rawRot = wrist.localRotation;
+
+                if (!state.initialized || !enableSmoothing)
+                {
+                    state.smoothedPos = rawPos;
+                    state.smoothedRot = rawRot;
+                }
+                else
+                {
+                    float dt = Mathf.Max(Time.deltaTime, 0.001f);
+                    float moveDelta = Vector3.Distance(rawPos, state.lastRawPos);
+                    float fastFactor = Mathf.Clamp01(moveDelta / Mathf.Max(fastMoveThreshold, 0.001f));
+
+                    float posT = Mathf.Lerp(1f - Mathf.Exp(-steadyPositionLerp * dt), 1f, fastFactor);
+                    float rotT = Mathf.Lerp(1f - Mathf.Exp(-steadyRotationLerp * dt), 1f, fastFactor);
+
+                    state.smoothedPos = Vector3.Lerp(state.smoothedPos, rawPos, posT);
+                    state.smoothedRot = Quaternion.Slerp(state.smoothedRot, rawRot, rotT);
+                }
+
+                state.lastRawPos = rawPos;
+                state.lastRawRot = rawRot;
+                state.initialized = true;
             }
 
-            if (posOffset != Vector3.zero && (!hasApplied || wrist.localPosition != lastAppliedPos))
-            {
-                wrist.localPosition += wrist.localRotation * posOffset;
-                lastAppliedPos = wrist.localPosition;
-            }
+            Quaternion finalRot = state.smoothedRot * rotOffset;
+            Vector3 finalPos = state.smoothedPos + (posOffset != Vector3.zero ? finalRot * posOffset : Vector3.zero);
 
-            hasApplied = true;
+            wrist.localRotation = finalRot;
+            wrist.localPosition = finalPos;
+
+            state.lastAppliedRot = finalRot;
+            state.lastAppliedPos = finalPos;
         }
     }
 }

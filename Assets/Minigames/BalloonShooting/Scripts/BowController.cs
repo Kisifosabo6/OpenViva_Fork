@@ -45,8 +45,15 @@ namespace Viva.Minigames.BalloonShooting
         [SerializeField] private float minLaunchSpeed = 12f;
         [SerializeField] private float maxLaunchSpeed = 34f;
         [SerializeField] private float desktopDrawSpeed = 1.4f;
+        [Header("Audio")]
         [SerializeField] private AudioClip drawClip;
         [SerializeField] private AudioClip releaseClip;
+        [SerializeField] private float drawVolume = 0.6f;
+        [SerializeField] private float releaseVolume = 0.85f;
+        [SerializeField] private float drawMinSpeedPerSec = 0.08f;
+        [SerializeField] private float drawRetriggerDelay = 0.22f;
+        [SerializeField] private float drawStopGraceTime = 0.08f;
+        [SerializeField] private float drawFadeOutSpeed = 8f;
 
         public InteractionType CurrentType { get; private set; } = InteractionType.Grab;
         public bool IsHeld { get; private set; }
@@ -72,11 +79,26 @@ namespace Viva.Minigames.BalloonShooting
         private bool _isDesktopDrawing;
         private float _nockRearmBlockedUntil;
 
+        private AudioSource _drawAudioSource;
+        private float _prevDrawRatio;
+        private float _drawStopGraceTimer;
+        private float _drawRetriggerBlockedUntil;
+        private bool _isDrawSoundPlaying;
+
         private void Awake()
         {
             _rb = GetComponent<Rigidbody>();
             _colliders = GetComponentsInChildren<Collider>(true);
             _outline = GetComponent<Outline>();
+
+            if (Application.isPlaying)
+            {
+                _drawAudioSource = gameObject.AddComponent<AudioSource>();
+                _drawAudioSource.playOnAwake = false;
+                _drawAudioSource.loop = false;
+                _drawAudioSource.spatialBlend = 1f;
+                _drawAudioSource.volume = 0f;
+            }
 
             if (stringNock != null)
             {
@@ -193,6 +215,7 @@ namespace Viva.Minigames.BalloonShooting
             ApplyDrawVisuals(_currentDrawRatio);
             UpdateNockedArrowTransform();
             UpdateStringRenderer();
+            UpdateDrawAudio();
         }
 
         private void ApplyArrowRestSide()
@@ -216,7 +239,6 @@ namespace Viva.Minigames.BalloonShooting
             _isDesktopDrawing = false;
             _drawingHandTransform = handTransform;
             EnsureArrowNocked();
-            PlayClipAtBow(drawClip, 0.5f);
         }
 
         /// <summary>
@@ -242,13 +264,15 @@ namespace Viva.Minigames.BalloonShooting
         {
             if (!_isHandDrawing && !_isDesktopDrawing) return;
 
+            StopDrawAudioImmediate();
+
             if (_currentDrawRatio >= minFireDrawRatio && _nockedArrow != null)
             {
                 Vector3 shootDir = GetAimDirection();
                 float speed = Mathf.Lerp(minLaunchSpeed, maxLaunchSpeed, _currentDrawRatio);
                 _nockedArrow.Launch(shootDir * speed, _colliders);
                 _nockedArrow = null;
-                PlayClipAtBow(releaseClip, 0.85f);
+                PlayClipAtBow(releaseClip, releaseVolume);
             }
             else if (_nockedArrow != null)
             {
@@ -327,7 +351,6 @@ namespace Viva.Minigames.BalloonShooting
                     _drawingArrow = arrow;
                     _drawingHandTransform = arrow.HeldHandTransform;
                     _isHandDrawing = true;
-                    PlayClipAtBow(drawClip, 0.5f);
                     break;
                 }
             }
@@ -345,7 +368,6 @@ namespace Viva.Minigames.BalloonShooting
                 {
                     _isDesktopDrawing = true;
                     EnsureArrowNocked();
-                    PlayClipAtBow(drawClip, 0.5f);
                 }
 
                 _currentDrawRatio = Mathf.Clamp01(_currentDrawRatio + desktopDrawSpeed * Time.deltaTime);
@@ -437,6 +459,60 @@ namespace Viva.Minigames.BalloonShooting
             {
                 gameObject.layer = layer;
             }
+        }
+
+        private void UpdateDrawAudio()
+        {
+            if (_drawAudioSource == null || drawClip == null) return;
+
+            float dt = Time.deltaTime;
+            float drawSpeed = dt > 0.0001f ? (_currentDrawRatio - _prevDrawRatio) / dt : 0f;
+            _prevDrawRatio = _currentDrawRatio;
+
+            bool activelyPulling = (_isHandDrawing || _isDesktopDrawing) &&
+                                   _currentDrawRatio < 0.98f &&
+                                   drawSpeed > drawMinSpeedPerSec;
+
+            if (activelyPulling)
+            {
+                _drawStopGraceTimer = drawStopGraceTime;
+
+                if (!_isDrawSoundPlaying && Time.time >= _drawRetriggerBlockedUntil)
+                {
+                    _drawAudioSource.clip = drawClip;
+                    _drawAudioSource.volume = drawVolume;
+                    _drawAudioSource.Play();
+                    _isDrawSoundPlaying = true;
+                }
+                else if (_isDrawSoundPlaying)
+                {
+                    _drawAudioSource.volume = Mathf.MoveTowards(_drawAudioSource.volume, drawVolume, drawFadeOutSpeed * dt);
+                }
+            }
+            else if (_isDrawSoundPlaying)
+            {
+                _drawStopGraceTimer -= dt;
+                if (_drawStopGraceTimer <= 0f || _currentDrawRatio >= 0.98f || (!_isHandDrawing && !_isDesktopDrawing))
+                {
+                    _drawAudioSource.volume = Mathf.MoveTowards(_drawAudioSource.volume, 0f, drawFadeOutSpeed * dt);
+                    if (_drawAudioSource.volume <= 0.001f || !_drawAudioSource.isPlaying)
+                    {
+                        StopDrawAudioImmediate();
+                        _drawRetriggerBlockedUntil = Time.time + drawRetriggerDelay;
+                    }
+                }
+            }
+        }
+
+        private void StopDrawAudioImmediate()
+        {
+            if (_drawAudioSource != null)
+            {
+                _drawAudioSource.Stop();
+                _drawAudioSource.volume = 0f;
+            }
+            _isDrawSoundPlaying = false;
+            _drawStopGraceTimer = 0f;
         }
 
         private void PlayClipAtBow(AudioClip clip, float volume)
