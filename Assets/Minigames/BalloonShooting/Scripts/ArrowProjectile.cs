@@ -22,6 +22,14 @@ namespace Viva.Minigames.BalloonShooting
         [SerializeField] private Vector3 holdLocalPosition = Vector3.zero;
         [SerializeField] private Vector3 holdLocalEuler = Vector3.zero;
 
+        [Header("Audio")]
+        [SerializeField] private AudioClip pickupClip;
+        [SerializeField] private AudioClip whooshClip;
+        [SerializeField] private AudioClip struckClip;
+        [SerializeField] private float pickupVolume = 0.7f;
+        [SerializeField] private float whooshVolume = 0.75f;
+        [SerializeField] private float struckVolume = 0.85f;
+
         public InteractionType CurrentType { get; private set; } = InteractionType.Grab;
         public bool IsHeld { get; private set; }
         public HandSide HeldHand { get; private set; } = HandSide.Any;
@@ -32,6 +40,7 @@ namespace Viva.Minigames.BalloonShooting
         private Rigidbody _rb;
         private Collider[] _colliders;
         private Outline _outline;
+        private AudioSource _audioSource;
         private PlayerInteractionHandler _holdingInteractor;
         private bool _inFlight;
         private bool _hasHit;
@@ -49,6 +58,11 @@ namespace Viva.Minigames.BalloonShooting
             _rb = GetComponent<Rigidbody>();
             _colliders = GetComponentsInChildren<Collider>(true);
             _outline = GetComponent<Outline>();
+
+            _audioSource = gameObject.AddComponent<AudioSource>();
+            _audioSource.playOnAwake = false;
+            _audioSource.loop = false;
+            _audioSource.spatialBlend = 1f;
 
             if (transform.parent != null)
             {
@@ -106,6 +120,8 @@ namespace Viva.Minigames.BalloonShooting
                 HeldHandTransform = handTransform;
                 _holdingInteractor = interactor != null ? interactor.GetComponentInParent<PlayerInteractionHandler>() : null;
                 CurrentType = InteractionType.Use;
+
+                if (pickupClip != null) AudioSource.PlayClipAtPoint(pickupClip, transform.position, pickupVolume);
 
                 return true;
             }
@@ -236,6 +252,13 @@ namespace Viva.Minigames.BalloonShooting
             _rb.linearVelocity = worldVelocity;
             _rb.angularVelocity = Vector3.zero;
 
+            if (_audioSource != null && whooshClip != null)
+            {
+                _audioSource.clip = whooshClip;
+                _audioSource.volume = whooshVolume;
+                _audioSource.Play();
+            }
+
             Invoke(nameof(HandleLifetimeExpired), maxFlightLifetime);
         }
 
@@ -290,6 +313,14 @@ namespace Viva.Minigames.BalloonShooting
             _hasHit = true;
             _inFlight = false;
             CancelInvoke(nameof(HandleLifetimeExpired));
+
+            if (_audioSource != null && _audioSource.isPlaying)
+            {
+                _audioSource.Stop();
+            }
+
+            Vector3 hitPoint = collision.contactCount > 0 ? collision.GetContact(0).point : transform.position;
+            if (struckClip != null) AudioSource.PlayClipAtPoint(struckClip, hitPoint, struckVolume);
 
             _rb.linearVelocity = Vector3.zero;
             _rb.angularVelocity = Vector3.zero;
